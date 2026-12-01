@@ -1,21 +1,39 @@
 :root {
-  --text: #3d4a5c;
-  --text-h: #152033;
-  --text-muted: #7a8799;
-  --bg: #e8f1f8;
+  --ink: #12263a;
+  --text: #31475c;
+  --text-h: #102033;
+  --text-muted: #52687c;
+  --navy: #0c2340;
+  --navy-mid: #16365c;
+  --sky: #2f7eae;
+  --sky-bright: #7ec4ea;
+  --cloud: #f4f8fb;
+  --cloud-deep: #e3eef6;
+  --bg: #e7f1f8;
   --surface: #ffffff;
-  --border: #c5d4e3;
-  --empty: #f0f5fa;
-  --accent: #1f6f8b;
-  --accent-hover: #185a70;
+  --border: #d3e1ec;
+  --empty: #f3f7fb;
+  --accent: #e39a3c;
+  --accent-hover: #f0b15a;
+  --accent-ink: #1c1408;
+  --focus: #ffbf47;
+  --danger: #8d2f2f;
+  --danger-bg: #fdf2f2;
+  --danger-border: #e3b0b0;
+  --success: #1f5c40;
+  --success-bg: #edf8f2;
+  --success-border: #b7dcc8;
+  --shadow: 0 18px 44px rgba(12, 35, 64, 0.12);
 
-  font-family: 'Segoe UI', Candara, 'Gill Sans', sans-serif;
+  color-scheme: light;
+  font-family: "Segoe UI Variable", "Segoe UI", "Avenir Next", "Trebuchet MS", sans-serif;
   line-height: 1.5;
   font-weight: 400;
   color: var(--text);
   background:
-    radial-gradient(ellipse 120% 80% at 50% -20%, #b8d4e8 0%, transparent 55%),
-    linear-gradient(180deg, #dceaf4 0%, var(--bg) 40%, #f2f6f9 100%);
+    radial-gradient(980px 460px at 8% -8%, rgba(126, 196, 234, 0.55), transparent 62%),
+    radial-gradient(720px 380px at 100% 0%, rgba(227, 154, 60, 0.18), transparent 58%),
+    linear-gradient(180deg, #d5eaf6 0%, var(--bg) 32%, #f7fafc 100%);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -35,4 +53,14 @@ body {
 
 #root {
   min-height: 100svh;
+}
+
+::selection {
+  background: #f0c27a;
+  color: var(--accent-ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }
