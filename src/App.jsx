@@ -10,6 +10,76 @@ const EMPTY_DRAFT = {
   clothingStyle: '',
 }
 
+const EMPTY_WARDROBE_DRAFT = {
+  name: '',
+  category: 'top',
+  warmthLevel: 'medium',
+  rainProtection: false,
+  clothingStyle: 'versatile',
+}
+
+const WARDROBE_CATEGORIES = [
+  { id: 'top', label: 'Tops' },
+  { id: 'bottom', label: 'Bottoms' },
+  { id: 'outerwear', label: 'Outerwear' },
+  { id: 'shoes', label: 'Shoes' },
+  { id: 'accessory', label: 'Accessories' },
+]
+
+const WARDROBE_WARMTH = [
+  { id: 'light', label: 'Light' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'heavy', label: 'Heavy' },
+]
+
+const WARDROBE_STYLES = [
+  { id: 'casual', label: 'Casual' },
+  { id: 'formal', label: 'Formal' },
+  { id: 'athletic', label: 'Athletic' },
+  { id: 'versatile', label: 'Versatile' },
+]
+
+function wardrobeOptionLabel(options, id) {
+  return options.find((option) => option.id === id)?.label || id
+}
+
+function validateWardrobeDraft(draft) {
+  const name = typeof draft.name === 'string' ? draft.name.trim() : ''
+  if (!name || name.length > 80) {
+    return 'Clothing name must be 1–80 characters.'
+  }
+  if (!WARDROBE_CATEGORIES.some((category) => category.id === draft.category)) {
+    return 'Choose a category: top, bottom, outerwear, shoes, or accessory.'
+  }
+  if (!WARDROBE_WARMTH.some((level) => level.id === draft.warmthLevel)) {
+    return 'Choose a warmth level: light, medium, or heavy.'
+  }
+  if (typeof draft.rainProtection !== 'boolean') {
+    return 'Choose whether this item has rain protection.'
+  }
+  if (!WARDROBE_STYLES.some((style) => style.id === draft.clothingStyle)) {
+    return 'Choose a clothing style: casual, formal, athletic, or versatile.'
+  }
+  return ''
+}
+
+function recommendationPendingMessage({
+  accountLoading,
+  preferencesLoading,
+  wardrobeLoading,
+}) {
+  if (accountLoading) {
+    return 'Checking your account before preparing recommendations…'
+  }
+  if (preferencesLoading && wardrobeLoading) {
+    return 'Loading your saved preferences and wardrobe before preparing recommendations…'
+  }
+  if (preferencesLoading) {
+    return 'Loading your saved preferences before preparing recommendations…'
+  }
+  return 'Loading your wardrobe before preparing recommendations…'
+}
+
 function getWeatherCondition(code) {
   if (code === 0 || code === 1) return 'Clear'
   if (code === 2 || code === 3 || code === 45 || code === 48) return 'Cloudy'
@@ -174,6 +244,10 @@ async function fetchRecentComparisons() {
 
 function recommendationMeta(text) {
   const value = text.toLowerCase()
+  if (value.startsWith('from your wardrobe,')) {
+    if (value.endsWith(' for rain.')) return { label: 'Wardrobe', tone: 'rain' }
+    return { label: 'Wardrobe', tone: 'wardrobe' }
+  }
   if (value.includes('umbrella') || value.includes('rain')) {
     return { label: 'Rain', tone: 'rain' }
   }
@@ -212,16 +286,16 @@ function PackingGroups({ plan, variant }) {
           <Heading>{category.label}</Heading>
           {variant === 'saved' ? (
             <ul className="saved-plan-list">
-              {plan.groups[category.id].map((item) => (
-                <li key={item}>{item}</li>
+              {plan.groups[category.id].map((item, index) => (
+                <li key={`${item}-${index}`}>{item}</li>
               ))}
             </ul>
           ) : (
             <ul className="recommendations-list">
-              {plan.groups[category.id].map((item) => {
+              {plan.groups[category.id].map((item, index) => {
                 const meta = recommendationMeta(item)
                 return (
-                  <li key={item} className={`recommend-card recommend-card--${meta.tone}`}>
+                  <li key={`${item}-${index}`} className={`recommend-card recommend-card--${meta.tone}`}>
                     <span className={`recommend-badge recommend-badge--${meta.tone}`}>
                       {meta.label}
                     </span>
@@ -342,6 +416,230 @@ function WeatherCard({ title, data }) {
   )
 }
 
+function WardrobeSection({
+  loading,
+  error,
+  items,
+  draft,
+  editingId,
+  saving,
+  message,
+  saveError,
+  deletingId,
+  onRetry,
+  onDraftChange,
+  onSubmit,
+  onEdit,
+  onCancelEdit,
+  onDelete,
+}) {
+  useEffect(() => {
+    if (!editingId) return
+    document.getElementById('wardrobe-name')?.focus()
+  }, [editingId])
+
+  const grouped = WARDROBE_CATEGORIES.map((category) => ({
+    ...category,
+    items: items
+      .filter((item) => item.category === category.id)
+      .sort((a, b) => {
+        const byName = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+        if (byName !== 0) return byName
+        return String(a.id).localeCompare(String(b.id))
+      }),
+  })).filter((category) => category.items.length > 0)
+
+  return (
+    <section className="wardrobe-section" aria-labelledby="wardrobe-heading">
+      <h3 id="wardrobe-heading" className="auth-title">Digital wardrobe</h3>
+      <p className="field-hint">
+        Save clothes you own. WeatherWear uses them in outfit recommendations when
+        they fit the weather, your warmth preference, rain protection, and style.
+      </p>
+
+      {loading && (
+        <p className="status-message" role="status">
+          Loading your wardrobe…
+        </p>
+      )}
+
+      {!loading && error && (
+        <>
+          <p className="status-message status-message--error" role="alert">
+            {error} Recommendations are using the standard clothing rules until
+            your wardrobe loads.
+          </p>
+          <button type="button" className="btn btn-secondary" onClick={onRetry}>
+            Try again
+          </button>
+        </>
+      )}
+
+      {!loading && !error && (
+        <>
+          <form className="location-form settings-form" onSubmit={onSubmit}>
+            <h4 className="auth-title">
+              {editingId ? 'Edit clothing item' : 'Add a clothing item'}
+            </h4>
+
+            <div className="field-group">
+              <label htmlFor="wardrobe-name">Clothing name</label>
+              <input
+                id="wardrobe-name"
+                type="text"
+                maxLength={80}
+                autoComplete="off"
+                placeholder="Black hoodie"
+                value={draft.name}
+                onChange={(event) => onDraftChange('name', event.target.value)}
+                disabled={saving}
+              />
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="wardrobe-category">Category</label>
+              <select
+                id="wardrobe-category"
+                value={draft.category}
+                onChange={(event) => onDraftChange('category', event.target.value)}
+                disabled={saving}
+              >
+                {WARDROBE_CATEGORIES.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="wardrobe-warmth">Warmth level</label>
+              <select
+                id="wardrobe-warmth"
+                value={draft.warmthLevel}
+                onChange={(event) => onDraftChange('warmthLevel', event.target.value)}
+                disabled={saving}
+              >
+                {WARDROBE_WARMTH.map((level) => (
+                  <option key={level.id} value={level.id}>
+                    {level.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <label className="choice choice--toggle">
+              <input
+                type="checkbox"
+                checked={draft.rainProtection}
+                onChange={(event) => onDraftChange('rainProtection', event.target.checked)}
+                disabled={saving}
+              />
+              Rain protection
+            </label>
+
+            <div className="field-group">
+              <label htmlFor="wardrobe-style">Clothing style</label>
+              <select
+                id="wardrobe-style"
+                value={draft.clothingStyle}
+                onChange={(event) => onDraftChange('clothingStyle', event.target.value)}
+                disabled={saving}
+              >
+                {WARDROBE_STYLES.map((style) => (
+                  <option key={style.id} value={style.id}>
+                    {style.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {message && (
+              <p className="status-message status-message--success" role="status">
+                {message}
+              </p>
+            )}
+            {saveError && (
+              <p className="status-message status-message--error" role="alert">
+                {saveError}
+              </p>
+            )}
+
+            <button type="submit" className="btn btn-primary" disabled={saving || Boolean(deletingId)}>
+              {saving
+                ? editingId
+                  ? 'Saving changes…'
+                  : 'Adding item…'
+                : editingId
+                  ? 'Save changes'
+                  : 'Add to wardrobe'}
+            </button>
+            {editingId && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={onCancelEdit}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+            )}
+          </form>
+
+          {items.length === 0 && (
+            <p className="status-message">
+              No clothing items saved yet. Add pieces you own and WeatherWear will
+              use them when they fit the forecast.
+            </p>
+          )}
+
+          {grouped.length > 0 && (
+            <div className="wardrobe-groups">
+              {grouped.map((category) => (
+                <section key={category.id} className="wardrobe-group" aria-label={category.label}>
+                  <h4>{category.label}</h4>
+                  <ul className="wardrobe-list">
+                    {category.items.map((item) => (
+                      <li key={item.id} className="wardrobe-card">
+                        <p className="wardrobe-name">{item.name}</p>
+                        <p className="wardrobe-meta">
+                          {wardrobeOptionLabel(WARDROBE_WARMTH, item.warmthLevel)} warmth
+                          {' · '}
+                          {wardrobeOptionLabel(WARDROBE_STYLES, item.clothingStyle)}
+                          {' · '}
+                          {item.rainProtection ? 'Rain protection' : 'No rain protection'}
+                        </p>
+                        <div className="wardrobe-actions">
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => onEdit(item)}
+                            disabled={saving || deletingId === item.id}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => onDelete(item)}
+                            disabled={saving || deletingId !== null}
+                          >
+                            {deletingId === item.id ? 'Removing…' : 'Delete'}
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 function ProfilePanel({
   accountLoading,
   accountError,
@@ -369,12 +667,17 @@ function ProfilePanel({
   onRetryPreferences,
   onDraftChange,
   onSavePreferences,
+  children,
 }) {
   return (
     <section className="panel" aria-label="Profile">
       <header className="panel-header">
         <h2>Profile</h2>
-        <p className="panel-subtitle">Account and clothing preferences</p>
+        <p className="panel-subtitle">
+          {user
+            ? 'Account, preferences, and wardrobe'
+            : 'Account and clothing preferences'}
+        </p>
       </header>
 
       {accountLoading && (
@@ -623,6 +926,8 @@ function ProfilePanel({
           </button>
         </form>
       )}
+
+      {!accountLoading && user && children}
     </section>
   )
 }
@@ -660,6 +965,16 @@ function App() {
   const [preferencesSaving, setPreferencesSaving] = useState(false)
   const [preferencesMessage, setPreferencesMessage] = useState('')
   const [preferencesSaveError, setPreferencesSaveError] = useState('')
+  const [wardrobeItems, setWardrobeItems] = useState([])
+  const [wardrobeLoading, setWardrobeLoading] = useState(false)
+  const [wardrobeError, setWardrobeError] = useState('')
+  const [wardrobeRequest, setWardrobeRequest] = useState(0)
+  const [wardrobeDraft, setWardrobeDraft] = useState(EMPTY_WARDROBE_DRAFT)
+  const [wardrobeEditingId, setWardrobeEditingId] = useState(null)
+  const [wardrobeSaving, setWardrobeSaving] = useState(false)
+  const [wardrobeMessage, setWardrobeMessage] = useState('')
+  const [wardrobeSaveError, setWardrobeSaveError] = useState('')
+  const [wardrobeDeletingId, setWardrobeDeletingId] = useState(null)
 
   useEffect(() => {
     let cancelled = false
@@ -708,6 +1023,7 @@ function App() {
 
         if (data?.user) {
           setPreferencesLoading(true)
+          setWardrobeLoading(true)
           setUser(data.user)
         } else {
           setUser(null)
@@ -715,6 +1031,11 @@ function App() {
           setPreferencesSaved(false)
           setPreferencesUpdatedAt(null)
           setPreferenceDraft(EMPTY_DRAFT)
+          setWardrobeItems([])
+          setWardrobeError('')
+          setWardrobeDraft(EMPTY_WARDROBE_DRAFT)
+          setWardrobeEditingId(null)
+          setWardrobeLoading(false)
         }
       } catch (err) {
         if (!cancelled) {
@@ -793,13 +1114,61 @@ function App() {
     }
   }, [preferencesRequest, userId])
 
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadWardrobe() {
+      if (!userId) {
+        setWardrobeItems([])
+        setWardrobeError('')
+        setWardrobeDraft(EMPTY_WARDROBE_DRAFT)
+        setWardrobeEditingId(null)
+        setWardrobeMessage('')
+        setWardrobeSaveError('')
+        setWardrobeLoading(false)
+        return
+      }
+
+      setWardrobeLoading(true)
+      setWardrobeError('')
+      setWardrobeMessage('')
+      setWardrobeSaveError('')
+      setWardrobeDraft(EMPTY_WARDROBE_DRAFT)
+      setWardrobeEditingId(null)
+
+      try {
+        const data = await fetchJson('/api/wardrobe')
+        if (cancelled) return
+        setWardrobeItems(Array.isArray(data?.items) ? data.items : [])
+      } catch (err) {
+        if (!cancelled) {
+          setWardrobeItems([])
+          setWardrobeError(
+            err instanceof Error ? err.message : 'Could not load your wardrobe.',
+          )
+        }
+      } finally {
+        if (!cancelled) {
+          setWardrobeLoading(false)
+        }
+      }
+    }
+
+    loadWardrobe()
+
+    return () => {
+      cancelled = true
+    }
+  }, [userId, wardrobeRequest])
+
   const recommendations = useMemo(() => {
     if (!currentWeather || !destinationWeather) return null
-    if (accountLoading || (user && preferencesLoading)) return null
+    if (accountLoading || (user && (preferencesLoading || wardrobeLoading))) return null
     return getRecommendations(
       currentWeather,
       destinationWeather,
       user ? preferences : null,
+      user && !wardrobeError ? wardrobeItems : [],
     )
   }, [
     accountLoading,
@@ -808,11 +1177,14 @@ function App() {
     preferences,
     preferencesLoading,
     user,
+    wardrobeError,
+    wardrobeItems,
+    wardrobeLoading,
   ])
 
   const recommendationsPending =
     Boolean(currentWeather && destinationWeather) &&
-    (accountLoading || (Boolean(user) && preferencesLoading))
+    (accountLoading || (Boolean(user) && (preferencesLoading || wardrobeLoading)))
 
   async function handleCompareWeather(event) {
     event.preventDefault()
@@ -925,6 +1297,7 @@ function App() {
       )
       setPassword('')
       setPreferencesLoading(true)
+      setWardrobeLoading(true)
       setUser(data.user)
       setAccountError('')
     } catch (err) {
@@ -948,6 +1321,14 @@ function App() {
       setPreferencesError('')
       setPreferencesMessage('')
       setPreferencesSaveError('')
+      setWardrobeItems([])
+      setWardrobeError('')
+      setWardrobeDraft(EMPTY_WARDROBE_DRAFT)
+      setWardrobeEditingId(null)
+      setWardrobeMessage('')
+      setWardrobeSaveError('')
+      setWardrobeDeletingId(null)
+      setWardrobeLoading(false)
       setPassword('')
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Could not log out.')
@@ -1002,6 +1383,108 @@ function App() {
       })
   }
 
+  function handleWardrobeDraftChange(field, value) {
+    setWardrobeDraft((current) => ({ ...current, [field]: value }))
+    setWardrobeSaveError('')
+  }
+
+  function handleEditWardrobe(item) {
+    setWardrobeEditingId(item.id)
+    setWardrobeDraft({
+      name: item.name,
+      category: item.category,
+      warmthLevel: item.warmthLevel,
+      rainProtection: Boolean(item.rainProtection),
+      clothingStyle: item.clothingStyle,
+    })
+    setWardrobeMessage('')
+    setWardrobeSaveError('')
+  }
+
+  function handleCancelWardrobeEdit() {
+    setWardrobeEditingId(null)
+    setWardrobeDraft(EMPTY_WARDROBE_DRAFT)
+    setWardrobeSaveError('')
+  }
+
+  function handleSaveWardrobe(event) {
+    event.preventDefault()
+
+    const draftError = validateWardrobeDraft(wardrobeDraft)
+    if (draftError) {
+      setWardrobeSaveError(draftError)
+      setWardrobeMessage('')
+      return
+    }
+
+    const editingId = wardrobeEditingId
+    const payload = {
+      name: wardrobeDraft.name.trim(),
+      category: wardrobeDraft.category,
+      warmthLevel: wardrobeDraft.warmthLevel,
+      rainProtection: wardrobeDraft.rainProtection,
+      clothingStyle: wardrobeDraft.clothingStyle,
+    }
+    if (editingId) payload.id = editingId
+
+    setWardrobeSaving(true)
+    setWardrobeMessage('')
+    setWardrobeSaveError('')
+
+    fetchJson('/api/wardrobe', {
+      method: editingId ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+      .then((item) => {
+        setWardrobeItems((current) => (
+          editingId
+            ? current.map((entry) => (entry.id === item.id ? item : entry))
+            : [...current, item]
+        ))
+        setWardrobeDraft(EMPTY_WARDROBE_DRAFT)
+        setWardrobeEditingId(null)
+        setWardrobeMessage(
+          editingId
+            ? 'Wardrobe item updated. Recommendations will use this change.'
+            : 'Added to your wardrobe. Recommendations will use this item when it fits the weather.',
+        )
+      })
+      .catch((err) => {
+        setWardrobeSaveError(
+          err instanceof Error ? err.message : 'Could not save that clothing item.',
+        )
+      })
+      .finally(() => {
+        setWardrobeSaving(false)
+      })
+  }
+
+  async function handleDeleteWardrobe(item) {
+    if (!window.confirm(`Remove ${item.name} from your wardrobe?`)) return
+
+    setWardrobeDeletingId(item.id)
+    setWardrobeSaveError('')
+
+    try {
+      await fetchJson(`/api/wardrobe?id=${encodeURIComponent(item.id)}`, {
+        method: 'DELETE',
+      })
+      setWardrobeItems((current) => current.filter((entry) => entry.id !== item.id))
+      if (wardrobeEditingId === item.id) {
+        setWardrobeEditingId(null)
+        setWardrobeDraft(EMPTY_WARDROBE_DRAFT)
+      }
+      setWardrobeMessage(`Removed ${item.name} from your wardrobe.`)
+    } catch (err) {
+      setWardrobeSaveError(
+        err instanceof Error ? err.message : 'Could not remove that clothing item.',
+      )
+    } finally {
+      setWardrobeDeletingId(null)
+    }
+  }
+
   const canSave =
     Boolean(currentWeather && destinationWeather && recommendations) && !loading
 
@@ -1034,8 +1517,8 @@ function App() {
           <p className="app-tagline">Compare conditions. Dress for your destination.</p>
           <p className="hero-copy">
             Check the forecast where you are and where you are headed, then get a
-            clear packing list for the trip. Save clothing preferences to your
-            account so the next comparison already knows how you like to dress.
+            clear packing list for the trip. Save clothing preferences and the
+            clothes you own so the next comparison can use your wardrobe.
           </p>
           <ul className="hero-points">
             <li>
@@ -1130,14 +1613,17 @@ function App() {
             <h2>What Should I Wear?</h2>
             <p className="recommendations-lead">
               Suggestions follow the destination forecast, how it compares with
-              where you are now, and any clothing preferences saved on your account.
+              where you are now, and any clothing preferences or wardrobe items
+              saved on your account.
             </p>
           </div>
           {recommendationsPending && (
             <p className="status-message" role="status">
-              {accountLoading
-                ? 'Checking your account before preparing recommendations…'
-                : 'Loading your saved preferences before preparing recommendations…'}
+              {recommendationPendingMessage({
+                accountLoading,
+                preferencesLoading,
+                wardrobeLoading,
+              })}
             </p>
           )}
           {recommendations ? (
@@ -1148,6 +1634,9 @@ function App() {
                 </p>
               )}
               <PackingGroups plan={buildPackingPlan(recommendations)} variant="live" />
+              {recommendations.usesWardrobe && (
+                <p className="field-hint">Using items from your wardrobe.</p>
+              )}
               {user && preferencesSaved && (
                 <p className="field-hint">Using your saved clothing preferences.</p>
               )}
@@ -1227,7 +1716,25 @@ function App() {
               setPreferencesSaveError('')
             }}
             onSavePreferences={handleSavePreferences}
-          />
+          >
+            <WardrobeSection
+              loading={wardrobeLoading}
+              error={wardrobeError}
+              items={wardrobeItems}
+              draft={wardrobeDraft}
+              editingId={wardrobeEditingId}
+              saving={wardrobeSaving}
+              message={wardrobeMessage}
+              saveError={wardrobeSaveError}
+              deletingId={wardrobeDeletingId}
+              onRetry={() => setWardrobeRequest((value) => value + 1)}
+              onDraftChange={handleWardrobeDraftChange}
+              onSubmit={handleSaveWardrobe}
+              onEdit={handleEditWardrobe}
+              onCancelEdit={handleCancelWardrobeEdit}
+              onDelete={handleDeleteWardrobe}
+            />
+          </ProfilePanel>
 
           <section className="recent-comparisons" aria-label="Recent comparisons">
             <header className="panel-header">

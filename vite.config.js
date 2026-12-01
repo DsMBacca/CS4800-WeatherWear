@@ -10,6 +10,7 @@ const apiRoutes = {
   '/api/weather': 'api/weather.js',
   '/api/comparisons': 'api/comparisons.js',
   '/api/preferences': 'api/preferences.js',
+  '/api/wardrobe': 'api/wardrobe.js',
   '/api/auth/register': 'api/auth/register.js',
   '/api/auth/login': 'api/auth/login.js',
   '/api/auth/logout': 'api/auth/logout.js',
