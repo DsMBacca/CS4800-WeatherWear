@@ -172,12 +172,78 @@ async function fetchRecentComparisons() {
   return Array.isArray(data) ? data : []
 }
 
+function recommendationMeta(text) {
+  const value = text.toLowerCase()
+  if (value.includes('umbrella') || value.includes('rain')) {
+    return { label: 'Rain', tone: 'rain' }
+  }
+  if (value.includes('sunscreen') || value.includes('sunglasses')) {
+    return { label: 'Sun', tone: 'sun' }
+  }
+  if (value.includes('wind')) {
+    return { label: 'Wind', tone: 'wind' }
+  }
+  if (
+    value.includes('casual') ||
+    value.includes('formal') ||
+    value.includes('athletic')
+  ) {
+    return { label: 'Style', tone: 'style' }
+  }
+  return { label: 'Clothing', tone: 'clothing' }
+}
+
+function ConditionIcon({ condition }) {
+  return (
+    <span className={`condition-badge condition-badge--${condition.toLowerCase()}`}>
+      <svg
+        className="condition-icon"
+        viewBox="0 0 48 48"
+        aria-hidden="true"
+        focusable="false"
+      >
+        {condition === 'Clear' && (
+          <>
+            <circle cx="24" cy="24" r="8" />
+            <path d="M24 6v5M24 37v5M6 24h5M37 24h5M11 11l3.5 3.5M33.5 33.5 37 37M37 11l-3.5 3.5M14.5 33.5 11 37" />
+          </>
+        )}
+        {condition === 'Rain' && (
+          <>
+            <path d="M16 30h16a8 8 0 0 0 1.2-15.9 11 11 0 0 0-21.2 3A7 7 0 0 0 16 30Z" />
+            <path d="M18 34l-2 6M24 34l-2 6M30 34l-2 6" />
+          </>
+        )}
+        {condition === 'Snow' && (
+          <>
+            <path d="M16 28h16a8 8 0 0 0 1.2-15.9 11 11 0 0 0-21.2 3A7 7 0 0 0 16 28Z" />
+            <path d="M18 34v6M15.5 35.8l5 2.8M15.5 38.2l5-2.8M30 34v6M27.5 35.8l5 2.8M27.5 38.2l5-2.8" />
+          </>
+        )}
+        {condition !== 'Clear' && condition !== 'Rain' && condition !== 'Snow' && (
+          <>
+            <path d="M17 31h16a8 8 0 0 0 .8-16 11 11 0 0 0-20.6 2.6A6.5 6.5 0 0 0 17 31Z" />
+            <path d="M14 24h8" />
+          </>
+        )}
+      </svg>
+    </span>
+  )
+}
+
 function WeatherCard({ title, data }) {
   if (!data) {
     return (
-      <article className="weather-card">
-        <h2>{title}</h2>
-        <div className="weather-card-body" />
+      <article className="weather-card weather-card--empty">
+        <header className="weather-card-top">
+          <h2>{title}</h2>
+          <ConditionIcon condition="Cloudy" />
+        </header>
+        <div className="weather-card-body">
+          <p className="empty-copy">
+            Weather details will appear here after you compare locations.
+          </p>
+        </div>
       </article>
     )
   }
@@ -186,15 +252,23 @@ function WeatherCard({ title, data }) {
   const condition = getWeatherCondition(weather.weatherCode)
 
   return (
-    <article className="weather-card">
-      <h2>{title}</h2>
+    <article className={`weather-card weather-card--${condition.toLowerCase()}`}>
+      <header className="weather-card-top">
+        <div>
+          <h2>{title}</h2>
+          <p className="weather-place">{formatPlace(location)}</p>
+        </div>
+        <ConditionIcon condition={condition} />
+      </header>
       <div className="weather-card-body weather-card-body--filled">
-        <p className="weather-place">{formatPlace(location)}</p>
         <p className="weather-condition">{condition}</p>
         <dl className="weather-details">
-          <div>
+          <div className="stat-temp">
             <dt>Temperature</dt>
-            <dd>{weather.temperature}&deg;F</dd>
+            <dd>
+              {weather.temperature}
+              <span className="temp-unit">&deg;F</span>
+            </dd>
           </div>
           <div>
             <dt>Feels like</dt>
@@ -254,7 +328,10 @@ function ProfilePanel({
 }) {
   return (
     <section className="panel" aria-label="Profile">
-      <h2>Profile</h2>
+      <header className="panel-header">
+        <h2>Profile</h2>
+        <p className="panel-subtitle">Account and clothing preferences</p>
+      </header>
 
       {accountLoading && (
         <p className="status-message" role="status">
@@ -275,7 +352,12 @@ function ProfilePanel({
 
       {!accountLoading && user && (
         <div className="account-bar">
-          <p className="account-identity">Signed in as {user.username}</p>
+          <div className="account-identity-wrap">
+            <span className="avatar" aria-hidden="true">
+              {user.username.slice(0, 1).toUpperCase()}
+            </span>
+            <p className="account-identity">Signed in as {user.username}</p>
+          </div>
           <button
             type="button"
             className="btn btn-secondary"
@@ -294,7 +376,10 @@ function ProfilePanel({
       )}
 
       {!accountLoading && !user && (
-        <form className="location-form" onSubmit={onAuthSubmit}>
+        <form className="location-form settings-form" onSubmit={onAuthSubmit}>
+          <h3 className="auth-title">
+            {authMode === 'register' ? 'Create an account' : 'Sign in'}
+          </h3>
           <p className="field-hint">
             Sign in to save clothing preferences for your next visit. Weather
             comparisons stay available either way.
@@ -378,7 +463,8 @@ function ProfilePanel({
       )}
 
       {!accountLoading && user && !preferencesLoading && !preferencesError && (
-        <form className="location-form" onSubmit={onSavePreferences}>
+        <form className="location-form settings-form" onSubmit={onSavePreferences}>
+          <h3 className="auth-title">Clothing preferences</h3>
           {!preferencesSaved && (
             <p className="status-message">
               No clothing preferences saved yet. Choose your settings below and
@@ -450,7 +536,7 @@ function ProfilePanel({
             </label>
           </fieldset>
 
-          <label className="choice">
+          <label className="choice choice--toggle">
             <input
               type="checkbox"
               checked={preferenceDraft.rainProtection}
@@ -876,195 +962,295 @@ function App() {
     Boolean(currentWeather && destinationWeather && recommendations) && !loading
 
   return (
-    <div className="app">
-      <header className="app-header">
-        <h1 className="app-title">WeatherWear</h1>
-        <p className="app-tagline">Compare conditions. Dress for your destination.</p>
+    <div className="page">
+      <a className="skip-link" href="#planner">
+        Skip to location comparison
+      </a>
+
+      <header className="hero">
+        <div className="hero-art" aria-hidden="true">
+          <span className="sun" />
+          <span className="cloud cloud-a" />
+          <span className="cloud cloud-b" />
+        </div>
+        <div className="hero-inner">
+          <div className="brand-lockup">
+            <span className="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 48 48" focusable="false">
+                <circle cx="20" cy="16" r="6" />
+                <path d="M8 16h4M28 16h4M20 4v4M20 24v4M11 7l2.5 2.5M26.5 22.5 29 25M29 7l-2.5 2.5M13.5 22.5 11 25" />
+                <path d="M18 38h18a7 7 0 0 0 .6-14 10 10 0 0 0-19.2 2.4A6 6 0 0 0 18 38Z" />
+              </svg>
+            </span>
+            <div>
+              <p className="eyebrow">Weather planning</p>
+              <h1 className="app-title">WeatherWear</h1>
+            </div>
+          </div>
+          <p className="app-tagline">Compare conditions. Dress for your destination.</p>
+          <p className="hero-copy">
+            Check the forecast where you are and where you are headed, then get a
+            clear packing list for the trip. Save clothing preferences to your
+            account so the next comparison already knows how you like to dress.
+          </p>
+          <ul className="hero-points">
+            <li>
+              <span className="step-num" aria-hidden="true">1</span>
+              Compare two places
+            </li>
+            <li>
+              <span className="step-num" aria-hidden="true">2</span>
+              Read both forecasts
+            </li>
+            <li>
+              <span className="step-num" aria-hidden="true">3</span>
+              Pack for the destination
+            </li>
+          </ul>
+        </div>
       </header>
 
-      <ProfilePanel
-        accountLoading={accountLoading}
-        accountError={accountError}
-        user={user}
-        authMode={authMode}
-        username={username}
-        password={password}
-        authSubmitting={authSubmitting}
-        authError={authError}
-        loggingOut={loggingOut}
-        preferencesLoading={preferencesLoading}
-        preferencesError={preferencesError}
-        preferencesSaved={preferencesSaved}
-        preferencesUpdatedAt={preferencesUpdatedAt}
-        preferenceDraft={preferenceDraft}
-        preferencesSaving={preferencesSaving}
-        preferencesMessage={preferencesMessage}
-        preferencesSaveError={preferencesSaveError}
-        onRetryAccount={() => setAccountRequest((value) => value + 1)}
-        onAuthModeChange={(mode) => {
-          setAuthMode(mode)
-          setAuthError('')
-        }}
-        onUsernameChange={setUsername}
-        onPasswordChange={setPassword}
-        onAuthSubmit={handleAuthSubmit}
-        onLogout={handleLogout}
-        onRetryPreferences={() => setPreferencesRequest((value) => value + 1)}
-        onDraftChange={(field, value) => {
-          setPreferenceDraft((current) => ({ ...current, [field]: value }))
-          setPreferencesSaveError('')
-        }}
-        onSavePreferences={handleSavePreferences}
-      />
-
-      <form className="location-form" onSubmit={handleCompareWeather}>
-        <div className="field-group">
-          <label htmlFor="current-location">Current Location</label>
-          <input
-            id="current-location"
-            type="text"
-            placeholder="Enter your current location"
-            value={currentLocation}
-            onChange={(event) => setCurrentLocation(event.target.value)}
-            disabled={loading}
-          />
-        </div>
-
-        <div className="field-group">
-          <label htmlFor="destination">Destination</label>
-          <input
-            id="destination"
-            type="text"
-            placeholder="Enter your destination"
-            value={destination}
-            onChange={(event) => setDestination(event.target.value)}
-            disabled={loading}
-          />
-        </div>
-
-        <button type="submit" className="btn btn-primary" disabled={loading}>
-          {loading ? 'Comparing…' : 'Compare Weather'}
-        </button>
-      </form>
-
-      {loading && (
-        <p className="status-message" role="status">
-          Loading weather for both locations…
-        </p>
-      )}
-
-      {error && (
-        <p className="status-message status-message--error" role="alert">
-          {error}
-        </p>
-      )}
-
-      <section className="weather-cards" aria-label="Weather comparison">
-        <WeatherCard title="Current Location" data={currentWeather} />
-        <WeatherCard title="Destination" data={destinationWeather} />
-      </section>
-
-      <section className="recommendations" aria-label="Clothing recommendations">
-        <h2>What Should I Wear?</h2>
-        {recommendationsPending && (
-          <p className="status-message" role="status">
-            {accountLoading
-              ? 'Checking your account before preparing recommendations…'
-              : 'Loading your saved preferences before preparing recommendations…'}
-          </p>
-        )}
-        {recommendations ? (
-          <div className="recommendations-body recommendations-body--filled">
-            {recommendations.comparison && (
-              <p className="recommendations-comparison">
-                {recommendations.comparison}
-              </p>
-            )}
-            <ul className="recommendations-list">
-              {recommendations.items.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-            {user && preferencesSaved && (
-              <p className="field-hint">Using your saved clothing preferences.</p>
-            )}
+      <main className="app">
+        <section className="planner" id="planner" aria-labelledby="planner-heading">
+          <div className="planner-intro">
+            <h2 id="planner-heading">Plan your outfit</h2>
+            <p>Enter both places to compare today&apos;s weather.</p>
           </div>
-        ) : (
-          <div className="recommendations-body" />
-        )}
+          <form
+            className="location-form planner-form"
+            onSubmit={handleCompareWeather}
+            aria-describedby={error ? 'compare-error' : undefined}
+          >
+            <div className="planner-fields">
+              <div className="field-group planner-field">
+                <label htmlFor="current-location">Current Location</label>
+                <input
+                  id="current-location"
+                  type="text"
+                  placeholder="Enter your current location"
+                  value={currentLocation}
+                  onChange={(event) => setCurrentLocation(event.target.value)}
+                  disabled={loading}
+                />
+              </div>
 
-        {canSave && (
-          <div className="save-comparison">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={handleSaveComparison}
-              disabled={saving}
-            >
-              {saving ? 'Saving…' : 'Save Comparison'}
-            </button>
-            {saveMessage && (
-              <p className="status-message status-message--success" role="status">
-                {saveMessage}
-              </p>
-            )}
-            {saveError && (
-              <p className="status-message status-message--error" role="alert">
-                {saveError}
-              </p>
-            )}
+              <div className="planner-bridge" aria-hidden="true">
+                <span>to</span>
+              </div>
+
+              <div className="field-group planner-field">
+                <label htmlFor="destination">Destination</label>
+                <input
+                  id="destination"
+                  type="text"
+                  placeholder="Enter your destination"
+                  value={destination}
+                  onChange={(event) => setDestination(event.target.value)}
+                  disabled={loading}
+                />
+              </div>
+
+              <button type="submit" className="btn btn-primary" disabled={loading}>
+                <span>{loading ? 'Comparing…' : 'Compare Weather'}</span>
+                {!loading && (
+                  <svg className="btn-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                    <path d="M4 10h12M12 5l5 5-5 5" />
+                  </svg>
+                )}
+              </button>
+            </div>
+          </form>
+
+          {loading && (
+            <p className="status-message" role="status">
+              Loading weather for both locations…
+            </p>
+          )}
+
+          {error && (
+            <p id="compare-error" className="status-message status-message--error" role="alert">
+              {error}
+            </p>
+          )}
+        </section>
+
+        <section className="weather-cards" aria-label="Weather comparison">
+          <WeatherCard title="Current Location" data={currentWeather} />
+          <p className="weather-vs" aria-hidden="true">vs</p>
+          <WeatherCard title="Destination" data={destinationWeather} />
+        </section>
+
+        <section className="recommendations" aria-label="Clothing recommendations">
+          <div className="recommendations-header">
+            <p className="eyebrow">Outfit guidance</p>
+            <h2>What Should I Wear?</h2>
+            <p className="recommendations-lead">
+              Suggestions follow the destination forecast, how it compares with
+              where you are now, and any clothing preferences saved on your account.
+            </p>
           </div>
-        )}
-      </section>
-
-      <section className="recent-comparisons" aria-label="Recent comparisons">
-        <h2>Recent Comparisons</h2>
-        {recentLoading && (
-          <p className="status-message" role="status">
-            Loading recent comparisons…
-          </p>
-        )}
-        {!recentLoading && recentError && (
-          <p className="status-message status-message--error" role="alert">
-            {recentError}
-          </p>
-        )}
-        {!recentLoading && !recentError && recentComparisons.length === 0 && (
-          <p className="status-message">
-            No saved comparisons yet. Compare two locations and save one to see
-            it here.
-          </p>
-        )}
-        {!recentLoading && !recentError && recentComparisons.length > 0 && (
-          <ul className="recent-list">
-            {recentComparisons.map((comparison) => (
-              <li key={comparison.id} className="recent-item">
-                <p className="recent-route">
-                  <span>{comparison.currentLocation}</span>
-                  <span className="recent-arrow" aria-hidden="true">
-                    →
-                  </span>
-                  <span>{comparison.destinationLocation}</span>
+          {recommendationsPending && (
+            <p className="status-message" role="status">
+              {accountLoading
+                ? 'Checking your account before preparing recommendations…'
+                : 'Loading your saved preferences before preparing recommendations…'}
+            </p>
+          )}
+          {recommendations ? (
+            <div className="recommendations-body recommendations-body--filled">
+              {recommendations.comparison && (
+                <p className="recommendations-comparison">
+                  {recommendations.comparison}
                 </p>
-                <dl className="recent-details">
-                  <div>
-                    <dt>Current temp</dt>
-                    <dd>{comparison.currentTemperature}&deg;F</dd>
-                  </div>
-                  <div>
-                    <dt>Destination temp</dt>
-                    <dd>{comparison.destinationTemperature}&deg;F</dd>
-                  </div>
-                  <div>
-                    <dt>Saved</dt>
-                    <dd>{formatSavedDate(comparison.createdAt)}</dd>
-                  </div>
-                </dl>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+              )}
+              <ul className="recommendations-list">
+                {recommendations.items.map((item) => {
+                  const meta = recommendationMeta(item)
+                  return (
+                    <li key={item} className={`recommend-card recommend-card--${meta.tone}`}>
+                      <span className={`recommend-badge recommend-badge--${meta.tone}`}>
+                        {meta.label}
+                      </span>
+                      <p>{item}</p>
+                    </li>
+                  )
+                })}
+              </ul>
+              {user && preferencesSaved && (
+                <p className="field-hint">Using your saved clothing preferences.</p>
+              )}
+            </div>
+          ) : (
+            <div
+              className={`recommendations-body${
+                recommendationsPending ? ' recommendations-body--pending' : ''
+              }`}
+            >
+              {!recommendationsPending && (
+                <p className="empty-copy">
+                  Compare a current location and a destination to see what to wear.
+                </p>
+              )}
+            </div>
+          )}
+
+          {canSave && (
+            <div className="save-comparison">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleSaveComparison}
+                disabled={saving}
+              >
+                {saving ? 'Saving…' : 'Save Comparison'}
+              </button>
+              {saveMessage && (
+                <p className="status-message status-message--success" role="status">
+                  {saveMessage}
+                </p>
+              )}
+              {saveError && (
+                <p className="status-message status-message--error" role="alert">
+                  {saveError}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
+        <div className="dashboard-grid">
+          <ProfilePanel
+            accountLoading={accountLoading}
+            accountError={accountError}
+            user={user}
+            authMode={authMode}
+            username={username}
+            password={password}
+            authSubmitting={authSubmitting}
+            authError={authError}
+            loggingOut={loggingOut}
+            preferencesLoading={preferencesLoading}
+            preferencesError={preferencesError}
+            preferencesSaved={preferencesSaved}
+            preferencesUpdatedAt={preferencesUpdatedAt}
+            preferenceDraft={preferenceDraft}
+            preferencesSaving={preferencesSaving}
+            preferencesMessage={preferencesMessage}
+            preferencesSaveError={preferencesSaveError}
+            onRetryAccount={() => setAccountRequest((value) => value + 1)}
+            onAuthModeChange={(mode) => {
+              setAuthMode(mode)
+              setAuthError('')
+            }}
+            onUsernameChange={setUsername}
+            onPasswordChange={setPassword}
+            onAuthSubmit={handleAuthSubmit}
+            onLogout={handleLogout}
+            onRetryPreferences={() => setPreferencesRequest((value) => value + 1)}
+            onDraftChange={(field, value) => {
+              setPreferenceDraft((current) => ({ ...current, [field]: value }))
+              setPreferencesSaveError('')
+            }}
+            onSavePreferences={handleSavePreferences}
+          />
+
+          <section className="recent-comparisons" aria-label="Recent comparisons">
+            <header className="panel-header">
+              <h2>Recent Comparisons</h2>
+              <p className="panel-subtitle">A timeline of trips you saved</p>
+            </header>
+            {recentLoading && (
+              <p className="status-message" role="status">
+                Loading recent comparisons…
+              </p>
+            )}
+            {!recentLoading && recentError && (
+              <p className="status-message status-message--error" role="alert">
+                {recentError}
+              </p>
+            )}
+            {!recentLoading && !recentError && recentComparisons.length === 0 && (
+              <p className="status-message">
+                No saved comparisons yet. Compare two locations and save one to see
+                it here.
+              </p>
+            )}
+            {!recentLoading && !recentError && recentComparisons.length > 0 && (
+              <ol className="recent-list">
+                {recentComparisons.map((comparison) => (
+                  <li key={comparison.id} className="recent-item">
+                    <p className="recent-route">
+                      <span>{comparison.currentLocation}</span>
+                      <span className="recent-arrow" aria-hidden="true">
+                        →
+                      </span>
+                      <span>{comparison.destinationLocation}</span>
+                    </p>
+                    <dl className="recent-details">
+                      <div>
+                        <dt>Current temp</dt>
+                        <dd>{comparison.currentTemperature}&deg;F</dd>
+                      </div>
+                      <div>
+                        <dt>Destination temp</dt>
+                        <dd>{comparison.destinationTemperature}&deg;F</dd>
+                      </div>
+                      <div>
+                        <dt>Saved</dt>
+                        <dd>{formatSavedDate(comparison.createdAt)}</dd>
+                      </div>
+                    </dl>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </div>
+
+        <footer className="app-footer">
+          <p>WeatherWear compares today&apos;s conditions and suggests what to pack.</p>
+        </footer>
+      </main>
     </div>
   )
 }
