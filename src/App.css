@@ -55,7 +55,10 @@
   flex: 1 1 12rem;
 }
 
-input[type='text'] {
+input[type='text'],
+input[type='password'],
+input[type='number'],
+select {
   width: 100%;
   box-sizing: border-box;
   padding: 0.75rem 0.9rem;
@@ -66,11 +69,16 @@ input[type='text'] {
   font: inherit;
 }
 
-input[type='text']::placeholder {
+input[type='text']::placeholder,
+input[type='password']::placeholder,
+input[type='number']::placeholder {
   color: var(--text-muted);
 }
 
-input[type='text']:focus {
+input[type='text']:focus,
+input[type='password']:focus,
+input[type='number']:focus,
+select:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
   border-color: transparent;
@@ -241,18 +249,103 @@ input[type='text']:focus {
   background: #edf8f2;
 }
 
-.recent-comparisons {
+.recent-comparisons,
+.panel {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 1.25rem;
 }
 
-.recent-comparisons h2 {
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.recent-comparisons h2,
+.panel h2 {
   margin: 0 0 0.75rem;
   font-size: 1.1rem;
   font-weight: 600;
   color: var(--text-h);
+}
+
+.panel h2 {
+  margin: 0;
+}
+
+.field-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.choice-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.choice-group legend {
+  margin-bottom: 0.15rem;
+  padding: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-h);
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--accent);
+}
+
+.account-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.account-identity {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.text-button {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.text-button:hover:not(:disabled) {
+  color: var(--accent-hover);
+}
+
+.text-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.panel > .btn {
+  align-self: stretch;
 }
 
 .recent-list {

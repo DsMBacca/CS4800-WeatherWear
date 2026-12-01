@@ -1,6 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getRecommendations } from './utils/recommendations'
 import './App.css'
+
+const EMPTY_DRAFT = {
+  comfortTemperature: '',
+  warmthPreference: 'neutral',
+  rainProtection: false,
+  clothingStyle: '',
+}
 
 function getWeatherCondition(code) {
   if (code === 0 || code === 1) return 'Clear'
@@ -65,6 +72,80 @@ function buildRecommendationArray(recommendations) {
     items.unshift(recommendations.comparison)
   }
   return items
+}
+
+async function readJson(response) {
+  try {
+    return await response.json()
+  } catch {
+    return null
+  }
+}
+
+async function fetchJson(url, options) {
+  const response = await fetch(url, options)
+  const data = await readJson(response)
+
+  if (!response.ok) {
+    throw new Error(data?.error || 'Request failed. Please try again later.')
+  }
+
+  return data
+}
+
+function validateAccount(username, password) {
+  if (!/^[A-Za-z0-9_]{3,32}$/.test(username.trim())) {
+    return 'Username must be 3–32 characters and use only letters, numbers, and underscores.'
+  }
+
+  if (password.length < 8 || password.length > 128) {
+    return 'Password must be 8–128 characters.'
+  }
+
+  return ''
+}
+
+function validateDraft(draft) {
+  const comfort = String(draft.comfortTemperature).trim()
+  if (comfort !== '') {
+    const value = Number(comfort)
+    if (!Number.isInteger(value) || value < 30 || value > 100) {
+      return 'Comfort temperature must be a whole number from 30 to 100, or left blank.'
+    }
+  }
+
+  if (!['neutral', 'warmer', 'cooler'].includes(draft.warmthPreference)) {
+    return 'Choose a warmth preference.'
+  }
+
+  if (!['', 'casual', 'formal', 'athletic'].includes(draft.clothingStyle)) {
+    return 'Choose a clothing style.'
+  }
+
+  return ''
+}
+
+function draftFromPreferences(preferences) {
+  return {
+    comfortTemperature:
+      preferences?.comfortTemperature == null
+        ? ''
+        : String(preferences.comfortTemperature),
+    warmthPreference: preferences?.warmthPreference || 'neutral',
+    rainProtection: Boolean(preferences?.rainProtection),
+    clothingStyle: preferences?.clothingStyle || '',
+  }
+}
+
+function storedPreferencesFromResponse(preferences) {
+  if (!preferences?.saved) return null
+
+  return {
+    comfortTemperature: preferences.comfortTemperature,
+    warmthPreference: preferences.warmthPreference || 'neutral',
+    rainProtection: Boolean(preferences.rainProtection),
+    clothingStyle: preferences.clothingStyle || null,
+  }
 }
 
 async function fetchRecentComparisons() {
@@ -135,12 +216,284 @@ function WeatherCard({ title, data }) {
   )
 }
 
+function ProfilePanel({
+  accountLoading,
+  accountError,
+  user,
+  authMode,
+  username,
+  password,
+  authSubmitting,
+  authError,
+  loggingOut,
+  preferencesLoading,
+  preferencesError,
+  preferencesSaved,
+  preferencesUpdatedAt,
+  preferenceDraft,
+  preferencesSaving,
+  preferencesMessage,
+  preferencesSaveError,
+  onRetryAccount,
+  onAuthModeChange,
+  onUsernameChange,
+  onPasswordChange,
+  onAuthSubmit,
+  onLogout,
+  onRetryPreferences,
+  onDraftChange,
+  onSavePreferences,
+}) {
+  return (
+    <section className="panel" aria-label="Profile">
+      <h2>Profile</h2>
+
+      {accountLoading && (
+        <p className="status-message" role="status">
+          Checking your account…
+        </p>
+      )}
+
+      {!accountLoading && accountError && (
+        <>
+          <p className="status-message status-message--error" role="alert">
+            {accountError}
+          </p>
+          <button type="button" className="btn btn-secondary" onClick={onRetryAccount}>
+            Try again
+          </button>
+        </>
+      )}
+
+      {!accountLoading && user && (
+        <div className="account-bar">
+          <p className="account-identity">Signed in as {user.username}</p>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={onLogout}
+            disabled={loggingOut}
+          >
+            {loggingOut ? 'Logging out…' : 'Log out'}
+          </button>
+        </div>
+      )}
+
+      {!accountLoading && user && authError && (
+        <p className="status-message status-message--error" role="alert">
+          {authError}
+        </p>
+      )}
+
+      {!accountLoading && !user && (
+        <form className="location-form" onSubmit={onAuthSubmit}>
+          <p className="field-hint">
+            Sign in to save clothing preferences for your next visit. Weather
+            comparisons stay available either way.
+          </p>
+
+          <div className="field-group">
+            <label htmlFor="username">Username</label>
+            <input
+              id="username"
+              type="text"
+              autoComplete="username"
+              value={username}
+              onChange={(event) => onUsernameChange(event.target.value)}
+              disabled={authSubmitting}
+            />
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="password">Password</label>
+            <input
+              id="password"
+              type="password"
+              autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
+              value={password}
+              onChange={(event) => onPasswordChange(event.target.value)}
+              disabled={authSubmitting}
+            />
+          </div>
+
+          {authError && (
+            <p className="status-message status-message--error" role="alert">
+              {authError}
+            </p>
+          )}
+
+          <button type="submit" className="btn btn-primary" disabled={authSubmitting}>
+            {authSubmitting
+              ? authMode === 'register'
+                ? 'Creating account…'
+                : 'Signing in…'
+              : authMode === 'register'
+                ? 'Create account'
+                : 'Sign in'}
+          </button>
+
+          <button
+            type="button"
+            className="text-button"
+            onClick={() =>
+              onAuthModeChange(authMode === 'login' ? 'register' : 'login')
+            }
+            disabled={authSubmitting}
+          >
+            {authMode === 'login'
+              ? 'Need an account? Create one'
+              : 'Already have an account? Sign in'}
+          </button>
+        </form>
+      )}
+
+      {!accountLoading && user && preferencesLoading && (
+        <p className="status-message" role="status">
+          Loading your clothing preferences…
+        </p>
+      )}
+
+      {!accountLoading && user && !preferencesLoading && preferencesError && (
+        <>
+          <p className="status-message status-message--error" role="alert">
+            {preferencesError} Recommendations are using the standard rules until
+            your preferences load.
+          </p>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={onRetryPreferences}
+          >
+            Try again
+          </button>
+        </>
+      )}
+
+      {!accountLoading && user && !preferencesLoading && !preferencesError && (
+        <form className="location-form" onSubmit={onSavePreferences}>
+          {!preferencesSaved && (
+            <p className="status-message">
+              No clothing preferences saved yet. Choose your settings below and
+              save them for your next visit.
+            </p>
+          )}
+          {preferencesSaved && (
+            <p className="status-message" role="status">
+              {preferencesUpdatedAt
+                ? `Last saved ${formatSavedDate(preferencesUpdatedAt)}.`
+                : 'Clothing preferences saved for this account.'}
+            </p>
+          )}
+
+          <div className="field-group">
+            <label htmlFor="comfort-temperature">
+              Preferred comfort temperature (°F)
+            </label>
+            <input
+              id="comfort-temperature"
+              type="number"
+              min="30"
+              max="100"
+              step="1"
+              placeholder="Optional"
+              value={preferenceDraft.comfortTemperature}
+              onChange={(event) =>
+                onDraftChange('comfortTemperature', event.target.value)
+              }
+              disabled={preferencesSaving}
+            />
+            <p className="field-hint">
+              Leave blank to keep the standard temperature bands. A higher number
+              recommends warmer clothes.
+            </p>
+          </div>
+
+          <fieldset className="choice-group" disabled={preferencesSaving}>
+            <legend>Warmer or cooler clothing</legend>
+            <label className="choice">
+              <input
+                type="radio"
+                name="warmth-preference"
+                value="neutral"
+                checked={preferenceDraft.warmthPreference === 'neutral'}
+                onChange={() => onDraftChange('warmthPreference', 'neutral')}
+              />
+              No preference
+            </label>
+            <label className="choice">
+              <input
+                type="radio"
+                name="warmth-preference"
+                value="warmer"
+                checked={preferenceDraft.warmthPreference === 'warmer'}
+                onChange={() => onDraftChange('warmthPreference', 'warmer')}
+              />
+              I prefer warmer clothing
+            </label>
+            <label className="choice">
+              <input
+                type="radio"
+                name="warmth-preference"
+                value="cooler"
+                checked={preferenceDraft.warmthPreference === 'cooler'}
+                onChange={() => onDraftChange('warmthPreference', 'cooler')}
+              />
+              I prefer cooler clothing
+            </label>
+          </fieldset>
+
+          <label className="choice">
+            <input
+              type="checkbox"
+              checked={preferenceDraft.rainProtection}
+              onChange={(event) =>
+                onDraftChange('rainProtection', event.target.checked)
+              }
+              disabled={preferencesSaving}
+            />
+            Include rain protection more often
+          </label>
+
+          <div className="field-group">
+            <label htmlFor="clothing-style">Clothing style</label>
+            <select
+              id="clothing-style"
+              value={preferenceDraft.clothingStyle}
+              onChange={(event) => onDraftChange('clothingStyle', event.target.value)}
+              disabled={preferencesSaving}
+            >
+              <option value="">No style preference</option>
+              <option value="casual">Casual</option>
+              <option value="formal">Formal</option>
+              <option value="athletic">Athletic</option>
+            </select>
+          </div>
+
+          {preferencesMessage && (
+            <p className="status-message status-message--success" role="status">
+              {preferencesMessage}
+            </p>
+          )}
+          {preferencesSaveError && (
+            <p className="status-message status-message--error" role="alert">
+              {preferencesSaveError}
+            </p>
+          )}
+
+          <button type="submit" className="btn btn-primary" disabled={preferencesSaving}>
+            {preferencesSaving ? 'Saving preferences…' : 'Save preferences'}
+          </button>
+        </form>
+      )}
+    </section>
+  )
+}
+
 function App() {
   const [currentLocation, setCurrentLocation] = useState('')
   const [destination, setDestination] = useState('')
   const [currentWeather, setCurrentWeather] = useState(null)
   const [destinationWeather, setDestinationWeather] = useState(null)
-  const [recommendations, setRecommendations] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -149,6 +502,26 @@ function App() {
   const [recentComparisons, setRecentComparisons] = useState([])
   const [recentLoading, setRecentLoading] = useState(true)
   const [recentError, setRecentError] = useState('')
+  const [accountLoading, setAccountLoading] = useState(true)
+  const [accountError, setAccountError] = useState('')
+  const [accountRequest, setAccountRequest] = useState(0)
+  const [user, setUser] = useState(null)
+  const [authMode, setAuthMode] = useState('login')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [authSubmitting, setAuthSubmitting] = useState(false)
+  const [authError, setAuthError] = useState('')
+  const [loggingOut, setLoggingOut] = useState(false)
+  const [preferences, setPreferences] = useState(null)
+  const [preferencesSaved, setPreferencesSaved] = useState(false)
+  const [preferencesUpdatedAt, setPreferencesUpdatedAt] = useState(null)
+  const [preferencesLoading, setPreferencesLoading] = useState(false)
+  const [preferencesError, setPreferencesError] = useState('')
+  const [preferencesRequest, setPreferencesRequest] = useState(0)
+  const [preferenceDraft, setPreferenceDraft] = useState(EMPTY_DRAFT)
+  const [preferencesSaving, setPreferencesSaving] = useState(false)
+  const [preferencesMessage, setPreferencesMessage] = useState('')
+  const [preferencesSaveError, setPreferencesSaveError] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -184,6 +557,125 @@ function App() {
     }
   }, [])
 
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadAccount() {
+      setAccountLoading(true)
+      setAccountError('')
+
+      try {
+        const data = await fetchJson('/api/auth/me')
+        if (cancelled) return
+
+        if (data?.user) {
+          setPreferencesLoading(true)
+          setUser(data.user)
+        } else {
+          setUser(null)
+          setPreferences(null)
+          setPreferencesSaved(false)
+          setPreferencesUpdatedAt(null)
+          setPreferenceDraft(EMPTY_DRAFT)
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setUser(null)
+          setAccountError(
+            err instanceof Error
+              ? err.message
+              : 'Account request failed. Please try again later.',
+          )
+        }
+      } finally {
+        if (!cancelled) {
+          setAccountLoading(false)
+        }
+      }
+    }
+
+    loadAccount()
+
+    return () => {
+      cancelled = true
+    }
+  }, [accountRequest])
+
+  const userId = user?.id ?? null
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadPreferences() {
+      if (!userId) {
+        setPreferences(null)
+        setPreferencesSaved(false)
+        setPreferencesUpdatedAt(null)
+        setPreferenceDraft(EMPTY_DRAFT)
+        setPreferencesError('')
+        setPreferencesLoading(false)
+        return
+      }
+
+      setPreferencesLoading(true)
+      setPreferencesError('')
+      setPreferencesMessage('')
+      setPreferencesSaveError('')
+
+      try {
+        const data = await fetchJson('/api/preferences')
+        if (cancelled) return
+
+        setPreferences(storedPreferencesFromResponse(data))
+        setPreferencesSaved(Boolean(data?.saved))
+        setPreferencesUpdatedAt(data?.updatedAt ?? null)
+        setPreferenceDraft(draftFromPreferences(data))
+      } catch (err) {
+        if (!cancelled) {
+          setPreferences(null)
+          setPreferencesSaved(false)
+          setPreferencesUpdatedAt(null)
+          setPreferencesError(
+            err instanceof Error
+              ? err.message
+              : 'Could not load clothing preferences.',
+          )
+        }
+      } finally {
+        if (!cancelled) {
+          setPreferencesLoading(false)
+        }
+      }
+    }
+
+    loadPreferences()
+
+    return () => {
+      cancelled = true
+    }
+  }, [preferencesRequest, userId])
+
+  const recommendations = useMemo(() => {
+    if (!currentWeather || !destinationWeather) return null
+    if (accountLoading || (user && preferencesLoading)) return null
+    return getRecommendations(
+      currentWeather,
+      destinationWeather,
+      user ? preferences : null,
+    )
+  }, [
+    accountLoading,
+    currentWeather,
+    destinationWeather,
+    preferences,
+    preferencesLoading,
+    user,
+  ])
+
+  const recommendationsPending =
+    Boolean(currentWeather && destinationWeather) &&
+    (accountLoading || (Boolean(user) && preferencesLoading))
+
   async function handleCompareWeather(event) {
     event.preventDefault()
 
@@ -201,7 +693,6 @@ function App() {
     setSaveError('')
     setCurrentWeather(null)
     setDestinationWeather(null)
-    setRecommendations(null)
 
     try {
       const [currentData, destinationData] = await Promise.all([
@@ -210,7 +701,6 @@ function App() {
       ])
       setCurrentWeather(currentData)
       setDestinationWeather(destinationData)
-      setRecommendations(getRecommendations(currentData, destinationData))
     } catch (err) {
       setError(
         err instanceof Error
@@ -270,6 +760,111 @@ function App() {
     }
   }
 
+  async function handleAuthSubmit(event) {
+    event.preventDefault()
+
+    const accountErrorMessage = validateAccount(username, password)
+    if (accountErrorMessage) {
+      setAuthError(accountErrorMessage)
+      return
+    }
+
+    setAuthSubmitting(true)
+    setAuthError('')
+
+    try {
+      const data = await fetchJson(
+        authMode === 'register' ? '/api/auth/register' : '/api/auth/login',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: username.trim(),
+            password,
+          }),
+        },
+      )
+      setPassword('')
+      setPreferencesLoading(true)
+      setUser(data.user)
+      setAccountError('')
+    } catch (err) {
+      setAuthError(
+        err instanceof Error ? err.message : 'Account request failed.',
+      )
+    } finally {
+      setAuthSubmitting(false)
+    }
+  }
+
+  async function handleLogout() {
+    setLoggingOut(true)
+    setAuthError('')
+
+    try {
+      await fetchJson('/api/auth/logout', { method: 'POST' })
+      setUser(null)
+      setPreferences(null)
+      setPreferencesSaved(false)
+      setPreferencesUpdatedAt(null)
+      setPreferenceDraft(EMPTY_DRAFT)
+      setPreferencesError('')
+      setPreferencesMessage('')
+      setPreferencesSaveError('')
+      setPassword('')
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Could not log out.')
+    } finally {
+      setLoggingOut(false)
+    }
+  }
+
+  function handleSavePreferences(event) {
+    event.preventDefault()
+
+    const draftError = validateDraft(preferenceDraft)
+    if (draftError) {
+      setPreferencesSaveError(draftError)
+      setPreferencesMessage('')
+      return
+    }
+
+    const comfort = String(preferenceDraft.comfortTemperature).trim()
+    const payload = {
+      comfortTemperature: comfort === '' ? null : Number(comfort),
+      warmthPreference: preferenceDraft.warmthPreference,
+      rainProtection: preferenceDraft.rainProtection,
+      clothingStyle: preferenceDraft.clothingStyle || null,
+    }
+
+    setPreferencesSaving(true)
+    setPreferencesMessage('')
+    setPreferencesSaveError('')
+
+    fetchJson('/api/preferences', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+      .then((data) => {
+        setPreferences(storedPreferencesFromResponse(data))
+        setPreferencesSaved(true)
+        setPreferencesUpdatedAt(data?.updatedAt ?? null)
+        setPreferenceDraft(draftFromPreferences(data))
+        setPreferencesMessage(
+          'Preferences saved. Clothing recommendations now use these settings.',
+        )
+      })
+      .catch((err) => {
+        setPreferencesSaveError(
+          err instanceof Error ? err.message : 'Could not save clothing preferences.',
+        )
+      })
+      .finally(() => {
+        setPreferencesSaving(false)
+      })
+  }
+
   const canSave =
     Boolean(currentWeather && destinationWeather && recommendations) && !loading
 
@@ -279,6 +874,41 @@ function App() {
         <h1 className="app-title">WeatherWear</h1>
         <p className="app-tagline">Compare conditions. Dress for your destination.</p>
       </header>
+
+      <ProfilePanel
+        accountLoading={accountLoading}
+        accountError={accountError}
+        user={user}
+        authMode={authMode}
+        username={username}
+        password={password}
+        authSubmitting={authSubmitting}
+        authError={authError}
+        loggingOut={loggingOut}
+        preferencesLoading={preferencesLoading}
+        preferencesError={preferencesError}
+        preferencesSaved={preferencesSaved}
+        preferencesUpdatedAt={preferencesUpdatedAt}
+        preferenceDraft={preferenceDraft}
+        preferencesSaving={preferencesSaving}
+        preferencesMessage={preferencesMessage}
+        preferencesSaveError={preferencesSaveError}
+        onRetryAccount={() => setAccountRequest((value) => value + 1)}
+        onAuthModeChange={(mode) => {
+          setAuthMode(mode)
+          setAuthError('')
+        }}
+        onUsernameChange={setUsername}
+        onPasswordChange={setPassword}
+        onAuthSubmit={handleAuthSubmit}
+        onLogout={handleLogout}
+        onRetryPreferences={() => setPreferencesRequest((value) => value + 1)}
+        onDraftChange={(field, value) => {
+          setPreferenceDraft((current) => ({ ...current, [field]: value }))
+          setPreferencesSaveError('')
+        }}
+        onSavePreferences={handleSavePreferences}
+      />
 
       <form className="location-form" onSubmit={handleCompareWeather}>
         <div className="field-group">
@@ -329,6 +959,13 @@ function App() {
 
       <section className="recommendations" aria-label="Clothing recommendations">
         <h2>What Should I Wear?</h2>
+        {recommendationsPending && (
+          <p className="status-message" role="status">
+            {accountLoading
+              ? 'Checking your account before preparing recommendations…'
+              : 'Loading your saved preferences before preparing recommendations…'}
+          </p>
+        )}
         {recommendations ? (
           <div className="recommendations-body recommendations-body--filled">
             {recommendations.comparison && (
@@ -341,6 +978,9 @@ function App() {
                 <li key={item}>{item}</li>
               ))}
             </ul>
+            {user && preferencesSaved && (
+              <p className="field-hint">Using your saved clothing preferences.</p>
+            )}
           </div>
         ) : (
           <div className="recommendations-body" />
