@@ -1,9 +1,11 @@
+import { accountFailure } from '../../lib/accountErrors.js'
+import { parseRegistration } from '../../lib/accountValidation.js'
 import {
-  createSession,
+  createSessionWithClient,
   hashPassword,
+  insertUser,
   publicUser,
-  validatePassword,
-  validateUsername,
+  setSessionCookie,
 } from '../../lib/auth.js'
 import { getPool } from '../../lib/db.js'
 
@@ -13,40 +15,34 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed. Use POST.' })
   }
 
-  const body = req.body ?? {}
-  const username = typeof body.username === 'string' ? body.username.trim() : ''
-  const password = body.password
-
-  const usernameError = validateUsername(username)
-  if (usernameError) {
-    return res.status(400).json({ error: usernameError })
+  const parsed = parseRegistration(req.body)
+  if (!parsed.ok) {
+    return res.status(parsed.status).json({ error: parsed.error })
   }
 
-  const passwordError = validatePassword(password)
-  if (passwordError) {
-    return res.status(400).json({ error: passwordError })
-  }
-
+  let client
   try {
-    const passwordHash = await hashPassword(password)
-    const result = await getPool().query(
-      `INSERT INTO users (username, password_hash)
-       VALUES ($1, $2)
-       RETURNING id, username`,
-      [username, passwordHash],
-    )
-    const user = result.rows[0]
-    await createSession(res, user.id)
-
+    const passwordHash = await hashPassword(parsed.password)
+    client = await getPool().connect()
+    await client.query('BEGIN')
+    const user = await insertUser(client, parsed.username, passwordHash)
+    const token = await createSessionWithClient(client, user.id)
+    await client.query('COMMIT')
+    setSessionCookie(res, token)
     return res.status(201).json({ user: publicUser(user) })
   } catch (error) {
-    if (error.code === '23505') {
-      return res.status(409).json({ error: 'That username is already taken.' })
+    if (client) {
+      try {
+        await client.query('ROLLBACK')
+      } catch {
+        // Keep the original registration error.
+      }
     }
 
-    console.error('register API error:', error.message)
-    return res.status(500).json({
-      error: 'Account request failed. Please try again later.',
-    })
+    const failure = accountFailure(error, 'register')
+    console.error('register failed', failure.log)
+    return res.status(failure.status).json({ error: failure.error })
+  } finally {
+    client?.release()
   }
 }

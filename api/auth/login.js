@@ -1,8 +1,8 @@
+import { accountFailure } from '../../lib/accountErrors.js'
+import { validatePassword, validateUsername } from '../../lib/accountValidation.js'
 import {
   createSession,
   publicUser,
-  validatePassword,
-  validateUsername,
   verifyPasswordOrDummy,
 } from '../../lib/auth.js'
 import { getPool } from '../../lib/db.js'
@@ -43,9 +43,8 @@ export default async function handler(req, res) {
     await createSession(res, user.id)
     return res.status(200).json({ user: publicUser(user) })
   } catch (error) {
-    console.error('login API error:', error.message)
-    return res.status(500).json({
-      error: 'Account request failed. Please try again later.',
-    })
+    const failure = accountFailure(error, 'login')
+    console.error('login failed', failure.log)
+    return res.status(failure.status).json({ error: failure.error })
   }
 }

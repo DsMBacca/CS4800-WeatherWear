@@ -1,3 +1,4 @@
+import { safeErrorLog } from '../../lib/accountErrors.js'
 import {
   clearSessionCookie,
   getUserFromRequest,
@@ -21,7 +22,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ user: user ? publicUser(user) : null })
   } catch (error) {
-    console.error('session API error:', error.message)
+    console.error('session failed', safeErrorLog(error))
     return res.status(500).json({
       error: 'Account request failed. Please try again later.',
     })
