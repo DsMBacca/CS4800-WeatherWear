@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { messageFromAccountResponse, validatePassword, validateUsername } from '../lib/accountValidation.js'
 import { getRecommendations } from './utils/recommendations'
 import './App.css'
 
@@ -94,15 +95,22 @@ async function fetchJson(url, options) {
 }
 
 function validateAccount(username, password) {
-  if (!/^[A-Za-z0-9_]{3,32}$/.test(username.trim())) {
-    return 'Username must be 3–32 characters and use only letters, numbers, and underscores.'
+  return validateUsername(username) || validatePassword(password)
+}
+
+async function postAccount(url, payload, fallback) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  const data = await readJson(response)
+
+  if (!response.ok) {
+    throw new Error(messageFromAccountResponse(data, fallback))
   }
 
-  if (password.length < 8 || password.length > 128) {
-    return 'Password must be 8–128 characters.'
-  }
-
-  return ''
+  return data
 }
 
 function validateDraft(draft) {
@@ -772,26 +780,25 @@ function App() {
     setAuthSubmitting(true)
     setAuthError('')
 
+    const fallback = authMode === 'register'
+      ? "We couldn't create your account. Please try again later."
+      : "We couldn't sign you in. Please try again later."
+
     try {
-      const data = await fetchJson(
+      const data = await postAccount(
         authMode === 'register' ? '/api/auth/register' : '/api/auth/login',
         {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            username: username.trim(),
-            password,
-          }),
+          username: username.trim(),
+          password,
         },
+        fallback,
       )
       setPassword('')
       setPreferencesLoading(true)
       setUser(data.user)
       setAccountError('')
     } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Account request failed.',
-      )
+      setAuthError(err instanceof Error ? err.message : fallback)
     } finally {
       setAuthSubmitting(false)
     }
