@@ -87,3 +87,137 @@ export function getRecommendations(currentData, destinationData, preferences = n
 
   return { items, comparison }
 }
+
+export const PACKING_CATEGORIES = [
+  { id: 'essentials', label: 'Essentials' },
+  { id: 'layers', label: 'Layers' },
+  { id: 'weatherProtection', label: 'Weather protection' },
+  { id: 'optional', label: 'Optional items' },
+]
+
+function emptyPackingGroups() {
+  return {
+    essentials: [],
+    layers: [],
+    weatherProtection: [],
+    optional: [],
+  }
+}
+
+export function categorizeRecommendation(text) {
+  const value = String(text).toLowerCase()
+
+  if (
+    value.includes('umbrella') ||
+    value.includes('rain') ||
+    value.includes('sunscreen') ||
+    value.includes('sunglasses') ||
+    value.includes('wind')
+  ) {
+    return 'weatherProtection'
+  }
+
+  if (
+    value.includes('casual') ||
+    value.includes('formal') ||
+    value.includes('athletic')
+  ) {
+    return 'optional'
+  }
+
+  if (
+    value.includes('coat') ||
+    value.includes('layer') ||
+    value.includes('jacket') ||
+    value.includes('sweater') ||
+    value.includes('sleeve') ||
+    value.includes('glove')
+  ) {
+    return 'layers'
+  }
+
+  return 'essentials'
+}
+
+function isComparisonNote(text) {
+  return text.toLowerCase().includes('your destination feels')
+}
+
+function collectPackingText(value, summary, items) {
+  if (typeof value !== 'string') return summary
+
+  const trimmed = value.trim()
+  if (!trimmed) return summary
+
+  if (isComparisonNote(trimmed)) {
+    return summary || trimmed
+  }
+
+  items.push(trimmed)
+  return summary
+}
+
+/**
+ * Group recommendation text into a packing plan.
+ * Accepts the live recommendation object, a saved string array, or a JSON string.
+ * @param {unknown} recommendations
+ * @returns {{
+ *   summary: string | null,
+ *   groups: {
+ *     essentials: string[],
+ *     layers: string[],
+ *     weatherProtection: string[],
+ *     optional: string[],
+ *   },
+ *   hasItems: boolean,
+ * }}
+ */
+export function buildPackingPlan(recommendations) {
+  const groups = emptyPackingGroups()
+  const items = []
+  let summary = null
+  let value = recommendations
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      try {
+        value = JSON.parse(trimmed)
+      } catch {
+        summary = collectPackingText(trimmed, summary, items)
+        value = null
+      }
+    } else {
+      summary = collectPackingText(trimmed, summary, items)
+      value = null
+    }
+  }
+
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      summary = collectPackingText(entry, summary, items)
+    }
+  } else if (value && typeof value === 'object') {
+    if (typeof value.comparison === 'string') {
+      summary = collectPackingText(value.comparison, summary, items)
+    }
+    if (typeof value.summary === 'string') {
+      summary = collectPackingText(value.summary, summary, items)
+    }
+    if (Array.isArray(value.items)) {
+      for (const entry of value.items) {
+        summary = collectPackingText(entry, summary, items)
+      }
+    }
+  }
+
+  for (const item of items) {
+    groups[categorizeRecommendation(item)].push(item)
+  }
+
+  return {
+    summary,
+    groups,
+    hasItems: items.length > 0,
+  }
+}

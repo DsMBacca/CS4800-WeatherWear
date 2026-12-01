@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { messageFromAccountResponse, validatePassword, validateUsername } from '../lib/accountValidation.js'
-import { getRecommendations } from './utils/recommendations'
+import { buildPackingPlan, getRecommendations, PACKING_CATEGORIES } from './utils/recommendations'
 import './App.css'
 
 const EMPTY_DRAFT = {
@@ -191,6 +191,50 @@ function recommendationMeta(text) {
     return { label: 'Style', tone: 'style' }
   }
   return { label: 'Clothing', tone: 'clothing' }
+}
+
+function PackingGroups({ plan, variant }) {
+  const filled = PACKING_CATEGORIES.filter(
+    (category) => plan.groups[category.id].length > 0,
+  )
+  const Heading = variant === 'saved' ? 'h4' : 'h3'
+
+  if (filled.length === 0) {
+    return (
+      <p className="field-hint">No packing items were stored with this comparison.</p>
+    )
+  }
+
+  return (
+    <div className={`packing-groups packing-groups--${variant}`}>
+      {filled.map((category) => (
+        <section key={category.id} className="packing-group" aria-label={category.label}>
+          <Heading>{category.label}</Heading>
+          {variant === 'saved' ? (
+            <ul className="saved-plan-list">
+              {plan.groups[category.id].map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="recommendations-list">
+              {plan.groups[category.id].map((item) => {
+                const meta = recommendationMeta(item)
+                return (
+                  <li key={item} className={`recommend-card recommend-card--${meta.tone}`}>
+                    <span className={`recommend-badge recommend-badge--${meta.tone}`}>
+                      {meta.label}
+                    </span>
+                    <p>{item}</p>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+      ))}
+    </div>
+  )
 }
 
 function ConditionIcon({ condition }) {
@@ -841,7 +885,7 @@ function App() {
         throw new Error(data?.error || 'Failed to save comparison.')
       }
 
-      setSaveMessage('Comparison saved successfully.')
+      setSaveMessage('Comparison saved successfully. The packing plan is stored with it.')
       const comparisons = await fetchRecentComparisons()
       setRecentComparisons(comparisons)
       setRecentError('')
@@ -1103,19 +1147,7 @@ function App() {
                   {recommendations.comparison}
                 </p>
               )}
-              <ul className="recommendations-list">
-                {recommendations.items.map((item) => {
-                  const meta = recommendationMeta(item)
-                  return (
-                    <li key={item} className={`recommend-card recommend-card--${meta.tone}`}>
-                      <span className={`recommend-badge recommend-badge--${meta.tone}`}>
-                        {meta.label}
-                      </span>
-                      <p>{item}</p>
-                    </li>
-                  )
-                })}
-              </ul>
+              <PackingGroups plan={buildPackingPlan(recommendations)} variant="live" />
               {user && preferencesSaved && (
                 <p className="field-hint">Using your saved clothing preferences.</p>
               )}
@@ -1144,6 +1176,9 @@ function App() {
               >
                 {saving ? 'Saving…' : 'Save Comparison'}
               </button>
+              <p className="field-hint">
+                Saving keeps this packing plan with the comparison.
+              </p>
               {saveMessage && (
                 <p className="status-message status-message--success" role="status">
                   {saveMessage}
@@ -1199,6 +1234,11 @@ function App() {
               <h2>Recent Comparisons</h2>
               <p className="panel-subtitle">A timeline of trips you saved</p>
             </header>
+            {!accountLoading && !user && !recentLoading && !recentError && recentComparisons.length > 0 && (
+              <p className="field-hint">
+                Sign in to view the packing plan saved with each comparison.
+              </p>
+            )}
             {recentLoading && (
               <p className="status-message" role="status">
                 Loading recent comparisons…
@@ -1217,8 +1257,13 @@ function App() {
             )}
             {!recentLoading && !recentError && recentComparisons.length > 0 && (
               <ol className="recent-list">
-                {recentComparisons.map((comparison) => (
-                  <li key={comparison.id} className="recent-item">
+                {recentComparisons.map((comparison) => {
+                  const packingPlan = user
+                    ? buildPackingPlan(comparison.recommendations)
+                    : null
+
+                  return (
+                    <li key={comparison.id} className="recent-item">
                     <p className="recent-route">
                       <span>{comparison.currentLocation}</span>
                       <span className="recent-arrow" aria-hidden="true">
@@ -1240,8 +1285,18 @@ function App() {
                         <dd>{formatSavedDate(comparison.createdAt)}</dd>
                       </div>
                     </dl>
-                  </li>
-                ))}
+                    {packingPlan && (
+                      <div className="saved-plan">
+                        <h3>Packing plan</h3>
+                        {packingPlan.summary && (
+                          <p className="saved-plan-summary">{packingPlan.summary}</p>
+                        )}
+                        <PackingGroups plan={packingPlan} variant="saved" />
+                      </div>
+                    )}
+                    </li>
+                  )
+                })}
               </ol>
             )}
           </section>
