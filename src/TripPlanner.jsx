@@ -332,7 +332,7 @@ export default function TripPlanner({ userId }) {
   }
 
   return (
-    <section className="panel trip-planner" aria-labelledby="trip-planner-heading">
+    <section id="trip-planner" className="panel trip-planner section-target" aria-labelledby="trip-planner-heading">
       <header className="panel-header">
         <h2 id="trip-planner-heading">Trip packing planner</h2>
         <p className="panel-subtitle">A day-by-day forecast and packing list</p>

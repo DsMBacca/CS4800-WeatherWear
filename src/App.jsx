@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { messageFromAccountResponse, validatePassword, validateUsername } from '../lib/accountValidation.js'
 import { buildPackingPlan, getRecommendations, PACKING_CATEGORIES } from './utils/recommendations'
+import { COMPARISON_PAGE_SIZE, pageEntries, previewEntries } from './utils/sectionPaging.js'
 import TripPlanner from './TripPlanner.jsx'
 import './App.css'
 
@@ -417,6 +418,67 @@ function WeatherCard({ title, data }) {
   )
 }
 
+function wardrobeLevel(count) {
+  if (count <= 0) return 'empty'
+  if (count <= 3) return 'few'
+  if (count <= 6) return 'some'
+  return 'full'
+}
+
+function wardrobeSummary(count) {
+  if (count <= 0) return 'Your wardrobe is empty.'
+  if (count === 1) return '1 piece is hanging in your wardrobe.'
+  if (count <= 3) return `${count} pieces are hanging in your wardrobe.`
+  if (count <= 6) return `${count} pieces are filling your wardrobe.`
+  return `Your wardrobe is full with ${count} pieces.`
+}
+
+function WardrobeShelf({ items }) {
+  const count = items.length
+  const level = wardrobeLevel(count)
+
+  return (
+    <figure className={`closet closet--${level}`}>
+      <figcaption className="closet-summary">{wardrobeSummary(count)}</figcaption>
+      <div className="closet-frame" aria-hidden="true">
+        <div className="closet-bay closet-bay--hang">
+          <span className="closet-rod" />
+          <span className="closet-hook closet-hook--1" />
+          <span className="closet-hook closet-hook--2" />
+          <span className="closet-hook closet-hook--3" />
+          <span className="closet-garment closet-garment--shirt closet-piece closet-piece--few" />
+          <span className="closet-garment closet-garment--jacket closet-piece closet-piece--few" />
+          <span className="closet-garment closet-garment--shirt closet-garment--light closet-piece closet-piece--some" />
+          <span className="closet-garment closet-garment--jacket closet-garment--gold closet-piece closet-piece--some" />
+          <span className="closet-garment closet-garment--shirt closet-piece closet-piece--full" />
+          <span className="closet-garment closet-garment--jacket closet-garment--light closet-piece closet-piece--full" />
+        </div>
+        <div className="closet-bay closet-bay--store">
+          <div className="closet-shelf">
+            <span className="closet-stack closet-piece closet-piece--few" />
+            <span className="closet-stack closet-stack--light closet-piece closet-piece--few" />
+            <span className="closet-stack closet-stack--gold closet-piece closet-piece--full" />
+          </div>
+          <div className="closet-shelf">
+            <span className="closet-stack closet-stack--gold closet-piece closet-piece--few" />
+            <span className="closet-stack closet-piece closet-piece--some" />
+            <span className="closet-stack closet-stack--light closet-piece closet-piece--full" />
+          </div>
+          <div className="closet-shelf closet-shelf--shoes">
+            <span className="closet-shoes closet-piece closet-piece--some" />
+            <span className="closet-shoes closet-shoes--light closet-piece closet-piece--full" />
+          </div>
+        </div>
+        <div className="closet-drawers">
+          <span />
+          <span />
+          <span />
+        </div>
+      </div>
+    </figure>
+  )
+}
+
 function WardrobeSection({
   loading,
   error,
@@ -434,25 +496,25 @@ function WardrobeSection({
   onCancelEdit,
   onDelete,
 }) {
+  const [expandedCategories, setExpandedCategories] = useState({})
   useEffect(() => {
     if (!editingId) return
     document.getElementById('wardrobe-name')?.focus()
   }, [editingId])
 
-  const grouped = WARDROBE_CATEGORIES.map((category) => ({
-    ...category,
-    items: items
+  const grouped = WARDROBE_CATEGORIES.map((category) => {
+    const categoryItems = items
       .filter((item) => item.category === category.id)
       .sort((a, b) => {
         const byName = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
         if (byName !== 0) return byName
         return String(a.id).localeCompare(String(b.id))
-      }),
-  })).filter((category) => category.items.length > 0)
+      })
+    return { ...category, items: categoryItems }
+  }).filter((category) => category.items.length > 0)
 
   return (
-    <section className="wardrobe-section" aria-labelledby="wardrobe-heading">
-      <h3 id="wardrobe-heading" className="auth-title">Digital wardrobe</h3>
+    <div className="wardrobe-section">
       <p className="field-hint">
         Save clothes you own. WeatherWear uses them in outfit recommendations when
         they fit the weather, your warmth preference, rain protection, and style.
@@ -478,6 +540,7 @@ function WardrobeSection({
 
       {!loading && !error && (
         <>
+          <WardrobeShelf items={items} />
           <form className="location-form settings-form" onSubmit={onSubmit}>
             <h4 className="auth-title">
               {editingId ? 'Edit clothing item' : 'Add a clothing item'}
@@ -596,11 +659,14 @@ function WardrobeSection({
 
           {grouped.length > 0 && (
             <div className="wardrobe-groups">
-              {grouped.map((category) => (
+              {grouped.map((category) => {
+                const expanded = Boolean(expandedCategories[category.id])
+                const preview = previewEntries(category.items, { expanded })
+                return (
                 <section key={category.id} className="wardrobe-group" aria-label={category.label}>
                   <h4>{category.label}</h4>
                   <ul className="wardrobe-list">
-                    {category.items.map((item) => (
+                    {preview.items.map((item) => (
                       <li key={item.id} className="wardrobe-card">
                         <p className="wardrobe-name">{item.name}</p>
                         <p className="wardrobe-meta">
@@ -631,13 +697,27 @@ function WardrobeSection({
                       </li>
                     ))}
                   </ul>
+                  {preview.canExpand && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary wardrobe-more"
+                      aria-expanded={expanded}
+                      onClick={() => setExpandedCategories((current) => ({
+                        ...current,
+                        [category.id]: !expanded,
+                      }))}
+                    >
+                      {expanded ? 'Show fewer' : `View more (${preview.hiddenCount})`}
+                    </button>
+                  )}
                 </section>
-              ))}
+                )
+              })}
             </div>
           )}
         </>
       )}
-    </section>
+    </div>
   )
 }
 
@@ -668,12 +748,13 @@ function ProfilePanel({
   onRetryPreferences,
   onDraftChange,
   onSavePreferences,
-  children,
+  detailsOpen,
+  onToggleDetails,
 }) {
   return (
-    <section className="panel" aria-label="Profile">
+    <section className="panel section-target" id="account" aria-label="Account">
       <header className="panel-header">
-        <h2>Profile</h2>
+        <h2>Account</h2>
         <p className="panel-subtitle">
           {user
             ? 'Account, preferences, and wardrobe'
@@ -788,13 +869,7 @@ function ProfilePanel({
         </form>
       )}
 
-      {!accountLoading && user && preferencesLoading && (
-        <p className="status-message" role="status">
-          Loading your clothing preferences…
-        </p>
-      )}
-
-      {!accountLoading && user && !preferencesLoading && preferencesError && (
+      {!accountLoading && user && preferencesError && (
         <>
           <p className="status-message status-message--error" role="alert">
             {preferencesError} Recommendations are using the standard rules until
@@ -810,7 +885,27 @@ function ProfilePanel({
         </>
       )}
 
-      {!accountLoading && user && !preferencesLoading && !preferencesError && (
+      {!accountLoading && user && !preferencesError && (
+        <button
+          type="button"
+          className="btn btn-secondary"
+          aria-expanded={detailsOpen}
+          aria-controls="account-details"
+          onClick={onToggleDetails}
+        >
+          {detailsOpen ? 'Hide clothing preferences' : 'Show clothing preferences'}
+        </button>
+      )}
+
+      {!accountLoading && user && !preferencesError && detailsOpen && (
+        <div id="account-details" className="account-details">
+      {preferencesLoading && (
+        <p className="status-message" role="status">
+          Loading your clothing preferences…
+        </p>
+      )}
+
+      {!preferencesLoading && (
         <form className="location-form settings-form" onSubmit={onSavePreferences}>
           <h3 className="auth-title">Clothing preferences</h3>
           {!preferencesSaved && (
@@ -927,8 +1022,8 @@ function ProfilePanel({
           </button>
         </form>
       )}
-
-      {!accountLoading && user && children}
+        </div>
+      )}
     </section>
   )
 }
@@ -976,6 +1071,9 @@ function App() {
   const [wardrobeMessage, setWardrobeMessage] = useState('')
   const [wardrobeSaveError, setWardrobeSaveError] = useState('')
   const [wardrobeDeletingId, setWardrobeDeletingId] = useState(null)
+  const [accountDetailsOpen, setAccountDetailsOpen] = useState(false)
+  const [comparisonPage, setComparisonPage] = useState(0)
+  const [showAllComparisons, setShowAllComparisons] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -1489,6 +1587,17 @@ function App() {
   const canSave =
     Boolean(currentWeather && destinationWeather && recommendations) && !loading
 
+  const comparisonWindow = pageEntries(recentComparisons, {
+    page: comparisonPage,
+    pageSize: COMPARISON_PAGE_SIZE,
+    showAll: showAllComparisons,
+  })
+
+  function goToSection(id) {
+    if (id === 'account') setAccountDetailsOpen(true)
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   return (
     <div className="page">
       <a className="skip-link" href="#planner">
@@ -1539,7 +1648,21 @@ function App() {
       </header>
 
       <main className="app">
-        <section className="planner" id="planner" aria-labelledby="planner-heading">
+        <nav className="section-nav" aria-label="Page sections">
+          {[
+            ['planner', 'Compare Weather'],
+            ['trip-planner', 'Trip Planner'],
+            ['wardrobe', 'Wardrobe'],
+            ['saved-comparisons', 'Saved Comparisons'],
+            ['account', 'Account'],
+          ].map(([id, label]) => (
+            <button key={id} type="button" onClick={() => goToSection(id)}>
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        <section className="planner section-target" id="planner" aria-labelledby="planner-heading">
           <div className="planner-intro">
             <h2 id="planner-heading">Plan your outfit</h2>
             <p>Enter both places to compare today&apos;s weather.</p>
@@ -1685,7 +1808,7 @@ function App() {
 
         {!accountLoading && user && <TripPlanner userId={user.id} />}
         {!accountLoading && !user && (
-          <section className="panel trip-planner" aria-labelledby="trip-planner-heading">
+          <section id="trip-planner" className="panel trip-planner section-target" aria-labelledby="trip-planner-heading">
             <header className="panel-header">
               <h2 id="trip-planner-heading">Trip packing planner</h2>
               <p className="panel-subtitle">A day-by-day forecast and packing list</p>
@@ -1695,6 +1818,37 @@ function App() {
             </p>
           </section>
         )}
+
+        <section className="panel wardrobe-panel section-target" id="wardrobe" aria-labelledby="wardrobe-heading">
+          <header className="panel-header">
+            <h2 id="wardrobe-heading">Digital wardrobe</h2>
+            <p className="panel-subtitle">Clothes WeatherWear can recommend</p>
+          </header>
+          {user ? (
+            <WardrobeSection
+              loading={wardrobeLoading}
+              error={wardrobeError}
+              items={wardrobeItems}
+              draft={wardrobeDraft}
+              editingId={wardrobeEditingId}
+              saving={wardrobeSaving}
+              message={wardrobeMessage}
+              saveError={wardrobeSaveError}
+              deletingId={wardrobeDeletingId}
+              onRetry={() => setWardrobeRequest((value) => value + 1)}
+              onDraftChange={handleWardrobeDraftChange}
+              onSubmit={handleSaveWardrobe}
+              onEdit={handleEditWardrobe}
+              onCancelEdit={handleCancelWardrobeEdit}
+              onDelete={handleDeleteWardrobe}
+            />
+          ) : (
+            <>
+              <WardrobeShelf items={[]} />
+              <p className="field-hint">Sign in to save the clothes you own.</p>
+            </>
+          )}
+        </section>
 
         <div className="dashboard-grid">
           <ProfilePanel
@@ -1730,27 +1884,11 @@ function App() {
               setPreferencesSaveError('')
             }}
             onSavePreferences={handleSavePreferences}
-          >
-            <WardrobeSection
-              loading={wardrobeLoading}
-              error={wardrobeError}
-              items={wardrobeItems}
-              draft={wardrobeDraft}
-              editingId={wardrobeEditingId}
-              saving={wardrobeSaving}
-              message={wardrobeMessage}
-              saveError={wardrobeSaveError}
-              deletingId={wardrobeDeletingId}
-              onRetry={() => setWardrobeRequest((value) => value + 1)}
-              onDraftChange={handleWardrobeDraftChange}
-              onSubmit={handleSaveWardrobe}
-              onEdit={handleEditWardrobe}
-              onCancelEdit={handleCancelWardrobeEdit}
-              onDelete={handleDeleteWardrobe}
-            />
-          </ProfilePanel>
+            detailsOpen={accountDetailsOpen}
+            onToggleDetails={() => setAccountDetailsOpen((open) => !open)}
+          />
 
-          <section className="recent-comparisons" aria-label="Recent comparisons">
+          <section className="recent-comparisons section-target" id="saved-comparisons" aria-label="Recent comparisons">
             <header className="panel-header">
               <h2>Recent Comparisons</h2>
               <p className="panel-subtitle">A timeline of trips you saved</p>
@@ -1777,48 +1915,81 @@ function App() {
               </p>
             )}
             {!recentLoading && !recentError && recentComparisons.length > 0 && (
-              <ol className="recent-list">
-                {recentComparisons.map((comparison) => {
-                  const packingPlan = user
-                    ? buildPackingPlan(comparison.recommendations)
-                    : null
+              <>
+                <ol className="recent-list">
+                  {comparisonWindow.items.map((comparison) => {
+                    const packingPlan = user
+                      ? buildPackingPlan(comparison.recommendations)
+                      : null
 
-                  return (
-                    <li key={comparison.id} className="recent-item">
-                    <p className="recent-route">
-                      <span>{comparison.currentLocation}</span>
-                      <span className="recent-arrow" aria-hidden="true">
-                        →
-                      </span>
-                      <span>{comparison.destinationLocation}</span>
-                    </p>
-                    <dl className="recent-details">
-                      <div>
-                        <dt>Current temp</dt>
-                        <dd>{comparison.currentTemperature}&deg;F</dd>
-                      </div>
-                      <div>
-                        <dt>Destination temp</dt>
-                        <dd>{comparison.destinationTemperature}&deg;F</dd>
-                      </div>
-                      <div>
-                        <dt>Saved</dt>
-                        <dd>{formatSavedDate(comparison.createdAt)}</dd>
-                      </div>
-                    </dl>
-                    {packingPlan && (
-                      <div className="saved-plan">
-                        <h3>Packing plan</h3>
-                        {packingPlan.summary && (
-                          <p className="saved-plan-summary">{packingPlan.summary}</p>
-                        )}
-                        <PackingGroups plan={packingPlan} variant="saved" />
-                      </div>
-                    )}
-                    </li>
-                  )
-                })}
-              </ol>
+                    return (
+                      <li key={comparison.id} className="recent-item">
+                      <p className="recent-route">
+                        <span>{comparison.currentLocation}</span>
+                        <span className="recent-arrow" aria-hidden="true">
+                          →
+                        </span>
+                        <span>{comparison.destinationLocation}</span>
+                      </p>
+                      <dl className="recent-details">
+                        <div>
+                          <dt>Current temp</dt>
+                          <dd>{comparison.currentTemperature}&deg;F</dd>
+                        </div>
+                        <div>
+                          <dt>Destination temp</dt>
+                          <dd>{comparison.destinationTemperature}&deg;F</dd>
+                        </div>
+                        <div>
+                          <dt>Saved</dt>
+                          <dd>{formatSavedDate(comparison.createdAt)}</dd>
+                        </div>
+                      </dl>
+                      {packingPlan && (
+                        <div className="saved-plan">
+                          <h3>Packing plan</h3>
+                          {packingPlan.summary && (
+                            <p className="saved-plan-summary">{packingPlan.summary}</p>
+                          )}
+                          <PackingGroups plan={packingPlan} variant="saved" />
+                        </div>
+                      )}
+                      </li>
+                    )
+                  })}
+                </ol>
+                {recentComparisons.length > COMPARISON_PAGE_SIZE && (
+                  <div className="section-pager">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setComparisonPage(comparisonWindow.page - 1)}
+                      disabled={!comparisonWindow.canPrevious}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      aria-pressed={showAllComparisons}
+                      onClick={() => {
+                        setShowAllComparisons((current) => !current)
+                        setComparisonPage(0)
+                      }}
+                    >
+                      {showAllComparisons ? 'Show 3' : 'View all'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setComparisonPage(comparisonWindow.page + 1)}
+                      disabled={!comparisonWindow.canNext}
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </section>
         </div>

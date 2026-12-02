@@ -253,7 +253,59 @@
 
 .planner {
   padding: 1.25rem 1.25rem 1.35rem;
-  scroll-margin-top: 1rem;
+  scroll-margin-top: 8rem;
+}
+
+.section-target {
+  scroll-margin-top: 8rem;
+}
+
+.section-nav {
+  position: sticky;
+  top: 0.65rem;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.45rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  background: rgba(12, 35, 64, 0.94);
+  box-shadow: 0 12px 28px rgba(12, 35, 64, 0.18);
+}
+
+.section-nav button {
+  flex: 1 1 8.5rem;
+  min-height: 2.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: transparent;
+  color: #f4f8fb;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.section-nav button:hover {
+  border-color: var(--accent);
+  color: #f0c27a;
+}
+
+.section-pager,
+.wardrobe-more {
+  align-self: flex-start;
+}
+
+.section-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.section-pager .btn {
+  min-height: 2.45rem;
+  width: auto;
+  flex: 1 1 7rem;
 }
 
 .planner-intro h2,
@@ -1140,6 +1192,202 @@ fieldset:disabled {
   border: 1px solid #b4c7d6;
   border-radius: 18px;
   background: #e7f0f7;
+}
+
+.closet-preview {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.closet {
+  margin: 0;
+}
+
+.closet-summary {
+  margin: 0 0 0.65rem;
+  color: var(--text-h);
+  font-weight: 750;
+}
+
+.closet-frame {
+  display: grid;
+  grid-template-columns: 1.35fr 0.9fr;
+  grid-template-rows: minmax(7.4rem, auto) auto;
+  gap: 0.45rem;
+  padding: 0.7rem;
+  border: 3px solid #c9a15a;
+  border-radius: 18px;
+  background: #16365c;
+  box-shadow: 0 12px 24px rgba(12, 35, 64, 0.16);
+}
+
+.closet-bay {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #0c2340;
+}
+
+.closet-bay--hang {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 1.4rem 0.45rem 0.4rem;
+}
+
+.closet-rod {
+  position: absolute;
+  top: 0.7rem;
+  left: 0.55rem;
+  right: 0.55rem;
+  height: 0.28rem;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.closet-hook {
+  position: absolute;
+  top: 0.95rem;
+  width: 2px;
+  height: 1.15rem;
+  border-radius: 999px;
+  background: #d7e7f3;
+}
+
+.closet-hook--1 { left: 22%; }
+.closet-hook--2 { left: 48%; }
+.closet-hook--3 { left: 74%; }
+
+.closet--few .closet-hook,
+.closet--some .closet-hook,
+.closet--full .closet-hook {
+  display: none;
+}
+
+.closet-garment {
+  position: relative;
+  width: 1.35rem;
+  height: 3.45rem;
+  margin-top: 0.6rem;
+  border-radius: 0.55rem 0.55rem 0.25rem 0.25rem;
+  background: #f4f8fb;
+}
+
+.closet-garment::before {
+  content: "";
+  position: absolute;
+  top: -0.6rem;
+  left: 50%;
+  width: 2px;
+  height: 0.6rem;
+  transform: translateX(-50%);
+  background: #d7e7f3;
+}
+
+.closet-garment--jacket {
+  width: 1.7rem;
+  background: #7ec4ea;
+}
+
+.closet-garment--light {
+  background: #d7e7f3;
+}
+
+.closet-garment--gold {
+  background: #f0c27a;
+}
+
+.closet-piece { display: none; }
+.closet--few .closet-piece--few,
+.closet--some .closet-piece--few,
+.closet--some .closet-piece--some,
+.closet--full .closet-piece--few,
+.closet--full .closet-piece--some,
+.closet--full .closet-piece--full {
+  display: block;
+}
+
+.closet-bay--store {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+}
+
+.closet-shelf {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-evenly;
+  gap: 0.35rem;
+  min-height: 1.7rem;
+  padding: 0.15rem 0.35rem 0.06rem;
+  border-bottom: 4px solid #c9a15a;
+  border-radius: 8px 8px 0 0;
+  background: #0c2340;
+}
+
+.closet-stack {
+  width: 1.7rem;
+  height: 1.2rem;
+  margin-bottom: 0;
+  border-radius: 3px;
+  background:
+    linear-gradient(#f4f8fb, #f4f8fb) 0 0 / 100% 0.32rem no-repeat,
+    linear-gradient(#7ec4ea, #7ec4ea) 0 0.42rem / 100% 0.32rem no-repeat,
+    linear-gradient(#d7e7f3, #d7e7f3) 0 0.84rem / 100% 0.32rem no-repeat;
+}
+
+.closet-stack--gold {
+  width: 1.7rem;
+  background:
+    linear-gradient(#f0c27a, #f0c27a) 0 0 / 100% 0.32rem no-repeat,
+    linear-gradient(#f4f8fb, #f4f8fb) 0 0.42rem / 100% 0.32rem no-repeat,
+    linear-gradient(#7ec4ea, #7ec4ea) 0 0.84rem / 100% 0.32rem no-repeat;
+}
+
+.closet-stack--light {
+  width: 1.35rem;
+  background:
+    linear-gradient(#d7e7f3, #d7e7f3) 0 0 / 100% 0.32rem no-repeat,
+    linear-gradient(#f0c27a, #f0c27a) 0 0.42rem / 100% 0.32rem no-repeat;
+  height: 0.78rem;
+}
+
+.closet-shoes {
+  width: 1.15rem;
+  height: 0.62rem;
+  margin-bottom: 0;
+  border-radius: 0.55rem 0.28rem 0.16rem 0.16rem;
+  background: #f4f8fb;
+  box-shadow: 0.85rem 0 0 #d7e7f3;
+}
+
+.closet-shoes--light {
+  background: #7ec4ea;
+  box-shadow: 0.85rem 0 0 #f0c27a;
+}
+
+.closet-drawers {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem;
+}
+
+.closet-drawers span {
+  height: 1.35rem;
+  border: 2px solid #c9a15a;
+  border-radius: 8px;
+  background: #0c2340;
+  box-shadow: inset 0 -0.45rem 0 rgba(201, 161, 90, 0.35);
+}
+
+.wardrobe-more {
+  margin-top: 0.55rem;
 }
 
 .wardrobe-groups {
