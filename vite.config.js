@@ -11,6 +11,7 @@ const apiRoutes = {
   '/api/comparisons': 'api/comparisons.js',
   '/api/preferences': 'api/preferences.js',
   '/api/wardrobe': 'api/wardrobe.js',
+  '/api/trips': 'api/trips.js',
   '/api/auth/register': 'api/auth/register.js',
   '/api/auth/login': 'api/auth/login.js',
   '/api/auth/logout': 'api/auth/logout.js',

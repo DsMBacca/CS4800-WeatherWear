@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { messageFromAccountResponse, validatePassword, validateUsername } from '../lib/accountValidation.js'
 import { buildPackingPlan, getRecommendations, PACKING_CATEGORIES } from './utils/recommendations'
+import TripPlanner from './TripPlanner.jsx'
 import './App.css'
 
 const EMPTY_DRAFT = {
@@ -1681,6 +1682,19 @@ function App() {
             </div>
           )}
         </section>
+
+        {!accountLoading && user && <TripPlanner userId={user.id} />}
+        {!accountLoading && !user && (
+          <section className="panel trip-planner" aria-labelledby="trip-planner-heading">
+            <header className="panel-header">
+              <h2 id="trip-planner-heading">Trip packing planner</h2>
+              <p className="panel-subtitle">A day-by-day forecast and packing list</p>
+            </header>
+            <p className="field-hint">
+              Sign in to plan a multi-day trip from your wardrobe and the destination forecast.
+            </p>
+          </section>
+        )}
 
         <div className="dashboard-grid">
           <ProfilePanel
