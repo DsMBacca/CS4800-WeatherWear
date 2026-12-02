@@ -211,14 +211,22 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 1.35rem;
-  padding-bottom: 3rem;
+  gap: 1.6rem;
+  padding-bottom: 3.4rem;
 }
 
 .planner,
-.weather-card,
 .panel,
 .recent-comparisons {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, #f7fbfe 100%);
+  border: 1px solid rgba(18, 38, 58, 0.08);
+  border-top: 4px solid var(--accent);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+}
+
+.weather-card {
   background: rgba(255, 255, 255, 0.96);
   border: 1px solid rgba(18, 38, 58, 0.08);
   border-radius: 24px;
@@ -238,6 +246,30 @@
   margin: 0;
   color: var(--text-h);
   letter-spacing: -0.03em;
+}
+
+.planner-intro h2,
+.panel-header h2 {
+  position: relative;
+  padding-left: 0.85rem;
+}
+
+.planner-intro h2::before,
+.panel-header h2::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.15em;
+  bottom: 0.15em;
+  width: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.panel-header,
+.planner-intro {
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .planner-intro h2 {
@@ -408,9 +440,35 @@ select:disabled {
   background: #f3f9fd;
 }
 
+.settings-form,
+.trip-planner > .location-form {
+  padding: 1rem 1rem 1.05rem;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
 .settings-form > .btn-primary,
 .panel > .btn {
   align-self: stretch;
+}
+
+.panel .auth-title,
+.trip-detail .auth-title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.panel .auth-title::before,
+.trip-detail .auth-title::before {
+  content: "";
+  width: 0.55rem;
+  height: 0.55rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .text-button {
@@ -968,7 +1026,8 @@ fieldset:disabled {
   padding: 0.95rem 1rem;
   border: 1px solid var(--border);
   border-radius: 16px;
-  background: var(--cloud);
+  background: #fff;
+  box-shadow: 0 8px 18px rgba(12, 35, 64, 0.05);
 }
 
 .recent-item::before {
@@ -1028,6 +1087,10 @@ fieldset:disabled {
 }
 
 .saved-plan-list li {
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
   color: var(--text-h);
   line-height: 1.4;
 }
@@ -1052,8 +1115,10 @@ fieldset:disabled {
   flex-direction: column;
   gap: 0.9rem;
   margin-top: 0.35rem;
-  padding-top: 1.1rem;
-  border-top: 1px solid var(--border);
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--cloud);
 }
 
 .wardrobe-groups {
@@ -1080,10 +1145,12 @@ fieldset:disabled {
 }
 
 .wardrobe-card {
-  padding: 0.85rem 0.9rem;
+  padding: 0.9rem 0.95rem 0.95rem;
   border: 1px solid var(--border);
+  border-left: 4px solid var(--navy);
   border-radius: 16px;
-  background: var(--cloud);
+  background: #fff;
+  box-shadow: 0 8px 18px rgba(12, 35, 64, 0.05);
 }
 
 .wardrobe-name {
@@ -1135,15 +1202,17 @@ fieldset:disabled {
   justify-content: space-between;
   gap: 0.75rem;
   width: 100%;
-  padding: 0.8rem 0.9rem;
+  padding: 0.85rem 0.95rem;
   border: 1px solid var(--border);
+  border-left: 4px solid var(--sky);
   border-radius: 16px;
-  background: var(--cloud);
+  background: #fff;
   color: var(--text-h);
   font: inherit;
   font-weight: 700;
   text-align: left;
   cursor: pointer;
+  box-shadow: 0 8px 18px rgba(12, 35, 64, 0.05);
 }
 
 .trip-saved span:last-child {
@@ -1159,6 +1228,10 @@ fieldset:disabled {
 
 .trip-detail {
   margin-top: 0.4rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--cloud);
 }
 
 .trip-detail-header {
@@ -1208,10 +1281,12 @@ fieldset:disabled {
 }
 
 .trip-day {
-  padding: 0.9rem 1rem;
+  padding: 0.95rem 1rem 1rem;
   border: 1px solid var(--border);
+  border-top: 4px solid var(--sky);
   border-radius: 16px;
-  background: var(--cloud);
+  background: #fff;
+  box-shadow: 0 8px 18px rgba(12, 35, 64, 0.05);
 }
 
 .trip-stats {
@@ -1246,13 +1321,16 @@ fieldset:disabled {
 }
 
 .app-footer {
-  padding: 0.2rem 0.2rem 0;
+  padding: 1.05rem 1.25rem;
+  border-radius: 20px;
+  background: var(--navy);
+  box-shadow: var(--shadow);
 }
 
 .app-footer p {
   margin: 0;
-  color: var(--text-muted);
-  font-size: 0.92rem;
+  color: #d7e7f3;
+  font-size: 0.95rem;
 }
 
 @media (max-width: 960px) {
