@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
 import {
   addIsoDays,
+  DEFAULT_DAY_VIEW,
   FORECAST_DAYS,
+  FORECAST_UNAVAILABLE,
+  MAX_TRIP_DAYS,
+  pageTripDays,
   TRIP_PACKING_CATEGORIES,
   validateTripDates,
 } from './utils/tripPlan.js'
@@ -51,11 +55,22 @@ function validateTripForm(destination, startDate, endDate) {
 }
 
 function TripDetails({ trip, packingId, onTogglePacked, onDelete, deleting }) {
+  const [dayView, setDayView] = useState(DEFAULT_DAY_VIEW)
+  const [dayOffset, setDayOffset] = useState(0)
   const place = [trip.location?.city, trip.location?.region].filter(Boolean).join(', ')
   const groups = TRIP_PACKING_CATEGORIES.map((category) => ({
     ...category,
     items: trip.packingList.filter((item) => item.category === category.id),
   })).filter((category) => category.items.length > 0)
+  const page = pageTripDays(trip.days, { view: dayView, offset: dayOffset })
+  const rangeStart = page.total === 0 ? 0 : page.offset + 1
+  const rangeEnd = page.offset + page.days.length
+  const step = dayView === 'all' ? page.total : dayView
+
+  function chooseView(nextView) {
+    setDayView(nextView)
+    setDayOffset(0)
+  }
 
   return (
     <div className="trip-detail">
@@ -86,20 +101,74 @@ function TripDetails({ trip, packingId, onTogglePacked, onDelete, deleting }) {
         <p className="field-hint">Some days use items from your wardrobe.</p>
       )}
 
+      <div className="trip-day-toolbar">
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => setDayOffset(Math.max(0, page.offset - step))}
+          disabled={!page.canPrevious}
+        >
+          Previous
+        </button>
+        <div className="trip-view-options" role="group" aria-label="Days to show">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            aria-pressed={dayView === 3}
+            onClick={() => chooseView(3)}
+          >
+            3 days
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            aria-pressed={dayView === 7}
+            onClick={() => chooseView(7)}
+          >
+            7 days
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            aria-pressed={dayView === 'all'}
+            onClick={() => chooseView('all')}
+          >
+            All days
+          </button>
+        </div>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => setDayOffset(page.offset + step)}
+          disabled={!page.canNext}
+        >
+          Next
+        </button>
+      </div>
+      <p className="field-hint">
+        Showing days {rangeStart}–{rangeEnd} of {page.total}.
+      </p>
+
       <div className="trip-days">
-        {trip.days.map((day) => (
+        {page.days.map((day) => (
           <article key={day.date} className="trip-day">
             <h4>{formatTripDate(day.date)}</h4>
-            <p className="trip-stats">
-              <span>{day.high}&deg;F / {day.low}&deg;F</span>
-              <span>{day.precipitationProbability}% precip</span>
-              <span>{day.precipitation} in</span>
-            </p>
-            <ul>
-              {day.items.map((item, index) => (
-                <li key={`${item}-${index}`}>{item}</li>
-              ))}
-            </ul>
+            {day.forecastAvailable === false ? (
+              <p className="trip-unavailable">{FORECAST_UNAVAILABLE}</p>
+            ) : (
+              <>
+                <p className="trip-stats">
+                  <span>{day.high}&deg;F / {day.low}&deg;F</span>
+                  <span>{day.precipitationProbability}% precip</span>
+                  <span>{day.precipitation} in</span>
+                </p>
+                <ul>
+                  {day.items.map((item, index) => (
+                    <li key={`${item}-${index}`}>{item}</li>
+                  ))}
+                </ul>
+              </>
+            )}
           </article>
         ))}
       </div>
@@ -138,10 +207,11 @@ function TripDetails({ trip, packingId, onTogglePacked, onDelete, deleting }) {
 
 export default function TripPlanner({ userId }) {
   const today = localToday()
-  const latest = addIsoDays(today, FORECAST_DAYS - 1)
+  const latestStart = addIsoDays(today, MAX_TRIP_DAYS - 1)
   const [destination, setDestination] = useState('')
   const [startDate, setStartDate] = useState(today)
   const [endDate, setEndDate] = useState(today)
+  const latestEnd = addIsoDays(startDate || today, MAX_TRIP_DAYS - 1)
   const [trips, setTrips] = useState([])
   const [selectedId, setSelectedId] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -305,7 +375,7 @@ export default function TripPlanner({ userId }) {
                   id="trip-start"
                   type="date"
                   min={today}
-                  max={latest}
+                  max={latestStart}
                   value={startDate}
                   onChange={(event) => {
                     setStartDate(event.target.value)
@@ -320,7 +390,7 @@ export default function TripPlanner({ userId }) {
                   id="trip-end"
                   type="date"
                   min={startDate || today}
-                  max={latest}
+                  max={latestEnd}
                   value={endDate}
                   onChange={(event) => {
                     setEndDate(event.target.value)
@@ -335,7 +405,9 @@ export default function TripPlanner({ userId }) {
             </div>
             <p className="field-hint">
               Plans use the destination forecast, your clothing preferences, and wardrobe
-              items that fit each day. Trips can run up to 14 days inside the next 16.
+              items that fit each day. Trips can run up to {MAX_TRIP_DAYS} days. Dates past
+              the {FORECAST_DAYS}-day forecast are saved and marked when a forecast is not
+              available yet.
             </p>
           </form>
 
@@ -377,6 +449,7 @@ export default function TripPlanner({ userId }) {
 
           {selected && (
             <TripDetails
+              key={selected.id}
               trip={selected}
               packingId={packingId}
               deleting={deletingId === selected.id}

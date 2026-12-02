@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createTripHandler } from '../api/trips.js'
 import { loadDestinationForecast } from '../lib/forecast.js'
-import { addIsoDays, buildTripPlan, validateTripDates } from '../src/utils/tripPlan.js'
+import { addIsoDays, assembleTripDays, buildTripPlan, FORECAST_DAYS, FORECAST_UNAVAILABLE, pageTripDays, validateTripDates } from '../src/utils/tripPlan.js'
 
 const TODAY = '2026-12-01'
 
@@ -54,15 +54,17 @@ test('rejects a start date before today and an end date before the start', () =>
   )
 })
 
-test('rejects trips longer than 14 days or outside the forecast window', () => {
+test('rejects trips longer than 21 days', () => {
   assert.match(
-    validateTripDates(TODAY, addIsoDays(TODAY, 14), TODAY).error,
-    /14 days/,
+    validateTripDates(TODAY, addIsoDays(TODAY, 21), TODAY).error,
+    /21 days/,
   )
-  assert.match(
-    validateTripDates(addIsoDays(TODAY, 10), addIsoDays(TODAY, 16), TODAY).error,
-    /16 days/,
-  )
+})
+
+test('accepts a trip that extends past the forecast window', () => {
+  const result = validateTripDates(TODAY, addIsoDays(TODAY, 17), TODAY)
+  assert.equal(result.ok, true)
+  assert.equal(result.days, 18)
 })
 
 test('accepts a three-day trip that starts today', () => {
@@ -424,4 +426,160 @@ test('does not surface upstream forecast details', async () => {
       return true
     },
   )
+})
+
+function datedDays(count, start = TODAY) {
+  return Array.from({ length: count }, (_, index) => hotDay(addIsoDays(start, index)))
+}
+
+test('pages trip days in order and can return to the 3-day view', () => {
+  const days = datedDays(10)
+  const first = pageTripDays(days, { view: 3, offset: 0 })
+  assert.deepEqual(first.days.map((day) => day.date), datedDays(3).map((day) => day.date))
+  assert.equal(first.canPrevious, false)
+  assert.equal(first.canNext, true)
+
+  const second = pageTripDays(days, { view: 3, offset: 3 })
+  assert.equal(second.days[0].date, addIsoDays(TODAY, 3))
+  assert.equal(second.canPrevious, true)
+  assert.equal(second.canNext, true)
+
+  const last = pageTripDays(days, { view: 3, offset: 9 })
+  assert.deepEqual(last.days.map((day) => day.date), [addIsoDays(TODAY, 9)])
+  assert.equal(last.canNext, false)
+  assert.equal(last.canPrevious, true)
+
+  const week = pageTripDays(days, { view: 7, offset: 0 })
+  assert.equal(week.days.length, 7)
+  assert.equal(week.days[0].date, TODAY)
+  assert.equal(week.canNext, true)
+
+  const all = pageTripDays(days, { view: 'all', offset: 6 })
+  assert.equal(all.days.length, 10)
+  assert.equal(all.canPrevious, false)
+  assert.equal(all.canNext, false)
+
+  const backToThree = pageTripDays(days, { view: 3, offset: 0 })
+  assert.equal(backToThree.days.length, 3)
+  assert.equal(backToThree.days[0].date, TODAY)
+})
+
+test('shows a whole short trip and disables both directions', () => {
+  const page = pageTripDays(datedDays(2), { view: 3, offset: 0 })
+  assert.equal(page.days.length, 2)
+  assert.equal(page.canPrevious, false)
+  assert.equal(page.canNext, false)
+  assert.deepEqual(page.days.map((day) => day.date), [TODAY, addIsoDays(TODAY, 1)])
+})
+
+test('keeps checklist state while the visible day window changes', () => {
+  const plan = buildTripPlan({
+    days: datedDays(8),
+    preferences: null,
+    wardrobe: [],
+  })
+  const socks = plan.packingList.find((item) => item.id === 'essentials-socks')
+  socks.packed = true
+
+  const first = pageTripDays(plan.days, { view: 3, offset: 0 })
+  const next = pageTripDays(plan.days, { view: 3, offset: 3 })
+  const week = pageTripDays(plan.days, { view: 7, offset: 0 })
+
+  assert.equal(first.days.length, 3)
+  assert.equal(next.days[0].date, addIsoDays(TODAY, 3))
+  assert.equal(week.days.length, 7)
+  assert.equal(socks.packed, true)
+  assert.equal(plan.packingList.find((item) => item.id === 'essentials-socks').packed, true)
+  assert.equal(plan.days.length, 8)
+})
+
+test('labels dates past the forecast range without inventing weather', () => {
+  const tripLength = FORECAST_DAYS + 2
+  const end = addIsoDays(TODAY, tripLength - 1)
+  const forecast = datedDays(FORECAST_DAYS).reverse()
+  const calendar = assembleTripDays(TODAY, end, forecast)
+  const plan = buildTripPlan({
+    days: calendar,
+    preferences: null,
+    wardrobe: [],
+  })
+
+  assert.equal(plan.days.length, tripLength)
+  assert.deepEqual(
+    plan.days.map((day) => day.date),
+    Array.from({ length: tripLength }, (_, index) => addIsoDays(TODAY, index)),
+  )
+  assert.equal(plan.days[0].forecastAvailable, true)
+  assert.equal(plan.days[0].high, 92)
+  const unavailable = plan.days.slice(FORECAST_DAYS)
+  assert.equal(unavailable.length, 2)
+  for (const day of unavailable) {
+    assert.equal(day.forecastAvailable, false)
+    assert.equal(day.high, undefined)
+    assert.equal(day.low, undefined)
+    assert.equal(day.precipitationProbability, undefined)
+    assert.deepEqual(day.items, [])
+  }
+  assert.equal(FORECAST_UNAVAILABLE, 'Forecast unavailable this far ahead.')
+  assert.equal(
+    plan.packingList.find((item) => item.id === 'generic-very-light').quantity,
+    FORECAST_DAYS,
+  )
+  assert.equal(
+    plan.packingList.find((item) => item.id === 'essentials-socks').packed,
+    false,
+  )
+})
+
+test('saves a trip that runs past the forecast without filling missing days', async () => {
+  const end = addIsoDays(TODAY, FORECAST_DAYS + 1)
+  let requestedEnd = ''
+  const handler = createTripHandler({
+    requireUser: async () => ({ id: '42', username: 'ada' }),
+    today: TODAY,
+    loadForecast: async (destination, startDate, forecastEnd) => {
+      requestedEnd = forecastEnd
+      assert.equal(destination, 'Miami')
+      assert.equal(startDate, TODAY)
+      return {
+        location: { city: 'Miami', region: 'Florida', country: 'United States', latitude: 1, longitude: 2, timezone: 'UTC' },
+        days: datedDays(FORECAST_DAYS),
+      }
+    },
+    query: async (sql, params) => {
+      if (sql.includes('count(*)')) return { rows: [{ total: 0 }] }
+      if (sql.includes('FROM clothing_preferences')) return { rows: [] }
+      if (sql.includes('FROM wardrobe_items')) return { rows: [] }
+      if (sql.includes('INSERT INTO trips')) {
+        return {
+          rows: [{
+            id: '18',
+            destination: params[1],
+            start_date: params[2],
+            end_date: params[3],
+            location: JSON.parse(params[4]),
+            daily_plan: JSON.parse(params[5]),
+            packing_list: JSON.parse(params[6]),
+            created_at: '2026-12-01T00:00:00.000Z',
+            updated_at: '2026-12-01T00:00:00.000Z',
+          }],
+        }
+      }
+      throw new Error(`Unexpected query: ${sql}`)
+    },
+  })
+  const res = mockRes()
+  await handler({
+    method: 'POST',
+    query: {},
+    body: { destination: 'Miami', startDate: TODAY, endDate: end },
+  }, res)
+
+  assert.equal(res.statusCode, 201)
+  assert.equal(requestedEnd, addIsoDays(TODAY, FORECAST_DAYS - 1))
+  assert.equal(res.body.days.length, FORECAST_DAYS + 2)
+  assert.equal(res.body.days.at(-1).forecastAvailable, false)
+  assert.equal(res.body.days.at(-1).high, undefined)
+  assert.equal(res.body.days[0].high, 92)
+  assert.equal(res.body.packingList.find((item) => item.id === 'essentials-socks').packed, false)
 })
