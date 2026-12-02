@@ -1,7 +1,9 @@
 import { getRecommendations } from './recommendations.js'
 
-export const MAX_TRIP_DAYS = 14
+export const MAX_TRIP_DAYS = 21
 export const FORECAST_DAYS = 16
+export const DEFAULT_DAY_VIEW = 3
+export const FORECAST_UNAVAILABLE = 'Forecast unavailable this far ahead.'
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -150,18 +152,95 @@ export function validateTripDates(startDate, endDate, today) {
 
   const days = inclusiveTripDays(startDate, endDate)
   if (days > MAX_TRIP_DAYS) {
-    return { ok: false, error: 'Trips can cover up to 14 days.' }
-  }
-
-  const horizon = addIsoDays(today, FORECAST_DAYS - 1)
-  if (endDate > horizon) {
-    return {
-      ok: false,
-      error: 'End date must be within the next 16 days so a daily forecast is available.',
-    }
+    return { ok: false, error: 'Trips can cover up to 21 days.' }
   }
 
   return { ok: true, days }
+}
+
+export function forecastWindow(startDate, endDate, today) {
+  const horizon = addIsoDays(today, FORECAST_DAYS - 1)
+  if (!horizon || !parseIsoDate(startDate) || !parseIsoDate(endDate)) return null
+  const availableStart = startDate > today ? startDate : today
+  const availableEnd = endDate < horizon ? endDate : horizon
+  if (availableStart > availableEnd) return null
+  return { startDate: availableStart, endDate: availableEnd }
+}
+
+export function assembleTripDays(startDate, endDate, forecastDays) {
+  const byDate = new Map()
+  for (const day of Array.isArray(forecastDays) ? forecastDays : []) {
+    if (day?.date && !byDate.has(day.date)) byDate.set(day.date, day)
+  }
+
+  const count = inclusiveTripDays(startDate, endDate) ?? 0
+  const dates = []
+  for (let index = 0; index < count; index += 1) {
+    dates.push(addIsoDays(startDate, index))
+  }
+
+  return dates.map((date) => {
+    const forecast = byDate.get(date)
+    const high = Number(forecast?.high)
+    const low = Number(forecast?.low)
+    const apparent = Number(forecast?.apparentTemperature)
+    const precipitationProbability = Number(forecast?.precipitationProbability)
+    const precipitation = Number(forecast?.precipitation)
+    if (
+      !forecast
+      || !Number.isFinite(high)
+      || !Number.isFinite(low)
+      || !Number.isFinite(apparent)
+      || !Number.isFinite(precipitationProbability)
+      || !Number.isFinite(precipitation)
+    ) {
+      return { date, forecastAvailable: false }
+    }
+
+    return {
+      date,
+      forecastAvailable: true,
+      high,
+      low,
+      apparentTemperature: apparent,
+      precipitationProbability,
+      precipitation,
+      uvIndex: Number.isFinite(Number(forecast.uvIndex)) ? Number(forecast.uvIndex) : 0,
+      windSpeed: Number.isFinite(Number(forecast.windSpeed)) ? Number(forecast.windSpeed) : 0,
+    }
+  })
+}
+
+export function pageTripDays(days, { view = DEFAULT_DAY_VIEW, offset = 0 } = {}) {
+  const ordered = [...(Array.isArray(days) ? days : [])].sort((left, right) => (
+    String(left?.date).localeCompare(String(right?.date))
+  ))
+  const selectedView = view === 'all' || view === 7 || view === 3 ? view : DEFAULT_DAY_VIEW
+  if (selectedView === 'all') {
+    return {
+      days: ordered,
+      offset: 0,
+      view: selectedView,
+      total: ordered.length,
+      canPrevious: false,
+      canNext: false,
+    }
+  }
+
+  const size = selectedView
+  const start = Math.min(
+    Math.max(0, Number.isFinite(offset) ? offset : 0),
+    Math.max(0, ordered.length - 1),
+  )
+  const visible = ordered.slice(start, start + size)
+  return {
+    days: visible,
+    offset: ordered.length === 0 ? 0 : start,
+    view: selectedView,
+    total: ordered.length,
+    canPrevious: start > 0,
+    canNext: start + visible.length < ordered.length,
+  }
 }
 
 function wardrobeName(line) {
@@ -213,7 +292,12 @@ export function buildTripPlan({ days, preferences = null, wardrobe = [] }) {
   }
 
   const owned = Array.isArray(wardrobe) ? wardrobe : []
-  const daily = days.map((day) => {
+  const source = [...days].sort((left, right) => String(left.date).localeCompare(String(right.date)))
+  const daily = source.map((day) => {
+    if (day.forecastAvailable === false) {
+      return { date: day.date, forecastAvailable: false, items: [] }
+    }
+
     const weather = {
       apparentTemperature: day.apparentTemperature,
       precipitationProbabilityMax: day.precipitationProbability,
@@ -228,6 +312,7 @@ export function buildTripPlan({ days, preferences = null, wardrobe = [] }) {
     )
     return {
       date: day.date,
+      forecastAvailable: true,
       high: day.high,
       low: day.low,
       precipitationProbability: day.precipitationProbability,

@@ -1,8 +1,13 @@
 import { safeErrorLog } from '../lib/accountErrors.js'
 import { requireUser } from '../lib/auth.js'
 import { getPool } from '../lib/db.js'
-import { loadDestinationForecast } from '../lib/forecast.js'
-import { buildTripPlan, validateTripDates } from '../src/utils/tripPlan.js'
+import { loadDestinationForecast, lookupDestination } from '../lib/forecast.js'
+import {
+  assembleTripDays,
+  buildTripPlan,
+  forecastWindow,
+  validateTripDates,
+} from '../src/utils/tripPlan.js'
 
 const MAX_TRIPS = 20
 const TRIP_COLUMNS = `
@@ -123,6 +128,7 @@ export function createTripHandler({
   requireUser: requireAuth = requireUser,
   query = defaultQuery,
   loadForecast = loadDestinationForecast,
+  lookupPlace = lookupDestination,
   today = utcToday,
 } = {}) {
   return async function handler(req, res) {
@@ -136,7 +142,7 @@ export function createTripHandler({
     try {
       if (req.method === 'GET') return await handleGet(req, res, requireAuth, query)
       if (req.method === 'POST') {
-        return await handlePost(req, res, requireAuth, query, loadForecast, today)
+        return await handlePost(req, res, requireAuth, query, loadForecast, lookupPlace, today)
       }
       if (req.method === 'PUT') return await handlePut(req, res, requireAuth, query)
       return await handleDelete(req, res, requireAuth, query)
@@ -168,7 +174,7 @@ async function handleGet(req, res, requireAuth, query) {
   return res.status(200).json({ trips: result.rows.map(mapTrip) })
 }
 
-async function handlePost(req, res, requireAuth, query, loadForecast, today) {
+async function handlePost(req, res, requireAuth, query, loadForecast, lookupPlace, today) {
   const user = await requireAuth(req, res)
   if (!user) return
 
@@ -194,11 +200,11 @@ async function handlePost(req, res, requireAuth, query, loadForecast, today) {
     })
   }
 
-  const forecast = await loadForecast(
-    parsedDestination.destination,
-    body.startDate,
-    body.endDate,
-  )
+  const window = forecastWindow(body.startDate, body.endDate, currentDay)
+  const forecast = window
+    ? await loadForecast(parsedDestination.destination, window.startDate, window.endDate)
+    : { location: await lookupPlace(parsedDestination.destination), days: [] }
+  const calendarDays = assembleTripDays(body.startDate, body.endDate, forecast.days)
   const [preferencesResult, wardrobeResult] = await Promise.all([
     query(
       `SELECT comfort_temperature, warmth_preference, rain_protection, clothing_style
@@ -216,7 +222,7 @@ async function handlePost(req, res, requireAuth, query, loadForecast, today) {
   ])
 
   const plan = buildTripPlan({
-    days: forecast.days,
+    days: calendarDays,
     preferences: mapPreferences(preferencesResult.rows[0]),
     wardrobe: wardrobeResult.rows.map(mapWardrobeItem),
   })
